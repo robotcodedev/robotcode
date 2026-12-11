@@ -8,7 +8,7 @@ See proposal.md for the motivation. The namespace disk cache stores `pickle.dump
 
 `Namespace.from_data` overwrites `semantic_model.file_scope` with the scope it rebuilds from the restored imports and then calls `build_index()`, before `resolve_references()`. The pickled scope and indexes are never read. On the legacy path `NamespaceData` keeps only the variable definitions the file references, as `stable_id` references.
 
-`SemanticModel` is a `@dataclass(slots=True)` without a `__getstate__` of its own, so pickle uses `object.__getstate__`, which returns `(None, {slot: value})`. On unpickling, pickle sets the slots from that dictionary without calling `__init__`; a slot missing from it stays unset.
+`SemanticModel` is a `@dataclass(slots=True)` without a `__getstate__` of its own, so pickle stores the default state of a slotted object, the values of all its slots. On unpickling, pickle sets the slots from that state without calling `__init__`; a slot missing from it stays unset. The statements in `nodes.py` already have a `__getstate__` and a `__setstate__` of their own, built on `_slot_values` and `_set_slot_values`.
 
 Measured with CPU time on the project of `playground/issue-632/gen632.py` (121 files, Robot Framework 7.5):
 
@@ -36,10 +36,10 @@ Measured with CPU time on the project of `playground/issue-632/gen632.py` (121 f
 
 ### D1: `SemanticModel.__getstate__` empties the scope and the indexes
 
-`SemanticModel` gets a `__getstate__` that returns the state of `object.__getstate__` with `file_scope` set to `None` and the four indexes set to empty containers. The model in memory keeps all its fields; only the pickled copy is smaller.
+`SemanticModel` gets a `__getstate__` that returns the values of its slots with `file_scope` set to `None` and the four indexes set to empty containers, and a `__setstate__` that sets them again. Both use `_slot_values` and `_set_slot_values` of `nodes.py`, as the statements do. The model in memory keeps all its fields; only the pickled copy is smaller.
 
 - **Empty values, not missing keys:** a slot left out of the state stays unset after unpickling, and reading it raises `AttributeError`. With `None` and empty containers the restored model looks like a new `SemanticModel` until `from_data` fills it.
-- **Same state form:** the override keeps the form `(None, {slot: value})`, so unpickling needs no `__setstate__`.
+- **No `object.__getstate__`:** Python 3.10 has none, so the state is built from the slots, as in `nodes.py`.
 
 *Alternatives considered:*
 - Clear the fields in `Namespace.to_data`: it would have to change the live model, which the open document keeps using, or copy it first.
