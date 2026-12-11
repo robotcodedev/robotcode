@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Dict, FrozenSet, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, FrozenSet, List, Optional
 
 from .enums import NodeKind, TokenKind
 from .nodes import (
@@ -11,6 +11,8 @@ from .nodes import (
     SemanticNode,
     SemanticStatement,
     SemanticToken,
+    _set_slot_values,
+    _slot_values,
 )
 from .variable_tokenizer import _MATCH_EXTENDED
 
@@ -78,6 +80,21 @@ class SemanticModel:
 
     # Legacy: DefinitionStatements from flat list when no tree is built yet.
     _legacy_definition_index: List[DefinitionStatement] = field(default_factory=list, repr=False)
+
+    def __getstate__(self) -> Dict[str, Any]:
+        # The namespace disk cache stores the model without the variable scope, which holds the variables of all
+        # imports, and without the indexes: `Namespace.from_data()` gives a restored model the scope of the
+        # restored namespace and builds the indexes again.
+        state = _slot_values(self)
+        state["file_scope"] = None
+        state["_line_index"] = {}
+        state["_definition_index"] = []
+        state["_block_line_index"] = {}
+        state["_legacy_definition_index"] = []
+        return state
+
+    def __setstate__(self, state: Dict[str, Any]) -> None:
+        _set_slot_values(self, state)
 
     def build_index(self) -> None:
         """Build all position indexes. Called once after construction by SemanticAnalyzer.

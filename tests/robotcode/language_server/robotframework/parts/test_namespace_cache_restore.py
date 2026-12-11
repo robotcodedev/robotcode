@@ -5,16 +5,18 @@ analyzed fresh and stored in the cache; the second time it is restored from
 there. Both namespaces must have the same entries in `namespace_references`,
 also when the suite imports something that is already loaded implicitly or
 through a resource file. A restored semantic model must refer to the keywords
-and imports of the restored namespace, also after the editor opens the file.
+and imports of the restored namespace, also after the editor opens the file,
+and find the variables of its imports, which the cache entry does not hold.
 """
 
+import pickle
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import pytest
 from pytest_mock import MockerFixture
 
-from robotcode.core.lsp.types import Position, Range, TextDocumentItem
+from robotcode.core.lsp.types import Position, Range, TextDocumentIdentifier, TextDocumentItem
 from robotcode.core.text_document import TextDocument
 from robotcode.core.uri import Uri
 from robotcode.language_server.robotframework.protocol import RobotLanguageServerProtocol
@@ -245,3 +247,84 @@ def test_restored_semantic_model_refers_to_the_restored_keywords_and_imports(
     assert variables_import.lib_entry is variables
     # only Robot Framework < 7.0 gives a variables file an init
     assert variables_import.init_keyword_doc is next(iter(variables.library_doc.inits), None)
+
+
+RESOURCE_SUITE = """\
+*** Settings ***
+Resource    vars.resource
+
+*** Test Cases ***
+First
+    Log    ${FROM_RESOURCE}
+"""
+
+# `FROM_RESOURCE` in `Log    ${FROM_RESOURCE}`
+_FROM_RESOURCE_POSITION = Position(5, 13)
+
+
+def _resource_with_variables(count: int) -> str:
+    variables = "".join(f"${{VAR_{i}}}    {i}\n" for i in range(count - 1))
+    return "*** Variables ***\n${FROM_RESOURCE}    value\n" + variables
+
+
+def test_a_cached_namespace_does_not_grow_with_the_unused_variables_of_its_imports(
+    protocol: RobotLanguageServerProtocol,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(protocol.documents_cache.analysis_config, "semantic_model", True)
+
+    sizes: List[int] = []
+    for count in (10, 1000):
+        project = write_project(
+            tmp_path / str(count), {"suite.robot": RESOURCE_SUITE, "vars.resource": _resource_with_variables(count)}
+        )
+        try:
+            namespace = protocol.documents_cache.get_namespace(
+                protocol.documents.get_or_open_document(project / "suite.robot", "robotframework")
+            )
+            assert namespace.semantic_model is not None
+            # what the namespace disk cache stores for the suite
+            sizes.append(len(pickle.dumps(namespace.to_data(), protocol=pickle.HIGHEST_PROTOCOL)))
+        finally:
+            _close_project(protocol, project)
+
+    assert sizes[1] - sizes[0] < 10_000
+
+
+async def _debug_expression(protocol: RobotLanguageServerProtocol, document: TextDocument) -> Optional[str]:
+    result = await protocol.robot_debugging_utils._get_evaluatable_expression(
+        TextDocumentIdentifier(str(document.uri)), _FROM_RESOURCE_POSITION
+    )
+    return result.expression if result is not None else None
+
+
+async def test_restored_semantic_model_finds_the_variables_of_the_imports(
+    protocol: RobotLanguageServerProtocol,
+    tmp_path: Path,
+    mocker: MockerFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(protocol.documents_cache.analysis_config, "semantic_model", True)
+    files = {"suite.robot": RESOURCE_SUITE, "vars.resource": _resource_with_variables(1)}
+    suite = write_project(tmp_path, files) / "suite.robot"
+
+    try:
+        fresh = await _debug_expression(protocol, protocol.documents.get_or_open_document(suite, "robotframework"))
+        _close_project(protocol, tmp_path)
+
+        from_data = mocker.spy(Namespace, "from_data")
+        document = protocol.documents.get_or_open_document(suite, "robotframework")
+        namespace = protocol.documents_cache.get_namespace(document)
+        # the editor opens the file with unchanged text, which keeps the restored namespace
+        protocol.documents._text_document_did_open(
+            TextDocumentItem(str(document.uri), "robotframework", 1, document.text())
+        )
+        assert protocol.documents_cache.get_namespace(document) is namespace
+        restored = await _debug_expression(protocol, document)
+    finally:
+        _close_project(protocol, tmp_path)
+
+    assert any(Path(call.args[0].source) == suite for call in from_data.call_args_list)
+    assert fresh == "${FROM_RESOURCE}"
+    assert restored == fresh
