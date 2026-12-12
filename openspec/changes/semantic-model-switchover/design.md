@@ -73,8 +73,4 @@ Today the model is on when robot.toml or the editor setting says `true`. With `t
 
 ## Migration Plan
 
-Ordered commits (flag still `false` through step 3): (1) global Level-D fixture over existing suites, (2) `test_analyzer_performance.py` with the three budgets, (3) confirm both green; (4) flip the defaults, switch the model off on any `false` (D5), update the setting descriptions and set the legacy side of the tests explicitly, (5) add the builtin modifier for variables + targeted test, (6) the Transition Period table in the design doc. Rollback = revert step (4) — the model path returns to opt-in.
-
-## Open Questions
-
-- Does the Level-E memory budget (≤ 500 KB/file via pickle size) hold on the largest real test files, or does it need the `parent`-pointer `__getstate__` drop-and-rederive optimization noted in the design doc's Parent Navigation tradeoffs? Measured in step 2; if exceeded, the optimization is a small, contained analyzer change.
+Ordered commits (flag still `false` through step 3): (1) global Level-D fixture over existing suites, (2) `test_analyzer_performance.py` with the overhead budget, (3) confirm both green; (4) flip the defaults, switch the model off on any `false` (D5), update the setting descriptions and set the legacy side of the tests explicitly, (5) add the builtin modifier for variables + targeted test, (6) the Transition Period table in the design doc. Rollback = revert step (4) — the model path returns to opt-in.

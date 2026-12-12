@@ -7,7 +7,7 @@ These are the design document's remaining Phase 5 features (5.2, 5.5, 5.7), unif
 ## Goals / Non-Goals
 
 **Goals:**
-- A shared cross-file query layer (call graph + resource graph) over the document cache's per-file `SemanticModel`s.
+- A shared cross-file query layer (call graph + resource graph) over the document cache's per-file `SemanticModel`s. Since `semantic-model-on-demand`, only documents open in the editor keep their model; the layer gets the models of other files from `DocumentsCacheHelper.get_semantic_model()`, one file at a time, and answers from `keyword_references` where the references are enough.
 - Correct input/output variable analysis for Extract Keyword.
 - Concrete, tested `WorkspaceEdit`s for Inline/Move.
 - Reachability-based Test Impact and cross-file diagnostics.

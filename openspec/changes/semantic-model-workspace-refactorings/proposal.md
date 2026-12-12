@@ -14,7 +14,7 @@ This change is a **roadmap container**: one coherent capability (workspace-wide 
 
 ## What Changes
 
-- A shared **workspace call-graph / cross-file query layer** over the per-file `SemanticModel`s in the document cache (built on the same body-walk helper as Call Hierarchy).
+- A shared **workspace call-graph / cross-file query layer** over the per-file `SemanticModel`s in the document cache (built on the same body-walk helper as Call Hierarchy); the models of files that are not open in the editor are built on request (`semantic-model-on-demand`).
 - **Improved Extract Keyword**: compute the extracted keyword's arguments (used-but-not-defined-in-selection) and return values (defined-in-selection-and-used-after) via `find_variable` over the selected statements, per the design doc's `analyze_extraction()` sketch.
 - **Inline Keyword**, **Move Keyword to Resource**: `WorkspaceEdit`-producing refactors using resolved `keyword_doc` / call sites / imports.
 - **Test Impact Analysis**: reverse reachability over the call graph to the enclosing test definitions (exposed as a command/CodeLens or API).

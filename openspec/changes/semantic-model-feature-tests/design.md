@@ -55,7 +55,7 @@ The test session shares one language server on `tests/.../parts/data`. `open_tem
   - the request `robot/debugging/getEvaluatableExpression`.
 
   The tests do not call `_collect_from_model` or other helpers of the model branch, so they stay unchanged when the cleanup collapses the branches.
-- **A language server with the model on.** One session-scoped server runs on a temporary workspace, with the model switched on in the editor settings as in `test_semantic_tokens_variables.py`. A fixture writes the files of a test, its suite and any Python library or resource it needs, into a directory of the test's own inside that workspace. It opens the suite, checks that its namespace has a `SemanticModel` and closes the documents afterwards.
+- **A language server with the model on.** One session-scoped server runs on a temporary workspace, with the model switched on in the editor settings as in `test_semantic_tokens_variables.py`. A fixture writes the files of a test, its suite and any Python library or resource it needs, into a directory of the test's own inside that workspace. It opens the suite, checks with `DocumentsCacheHelper.get_semantic_model()` that the suite has a `SemanticModel` (since `semantic-model-on-demand`, the namespace of a document that is not open in the editor keeps none) and closes the documents afterwards.
   - The files are inside the workspace because inlay hints need a workspace folder.
   - One server serves all modules, as with the shared `protocol` fixture, instead of one start per module.
   - The check that the model is on is the vacuity guard: without it, a test could pass on the legacy path.
