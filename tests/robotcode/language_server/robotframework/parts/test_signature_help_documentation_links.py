@@ -119,12 +119,13 @@ def _signature_help(
 ) -> List[str]:
     """The documentation of the signature help, the same on both analysis paths."""
     part = protocol.robot_signature_help
+    semantic_model = protocol.documents_cache.get_semantic_model(document)
+    assert semantic_model is not None
     namespace = protocol.documents_cache.get_namespace(document)
-    assert namespace.semantic_model is not None
     position = _position(document, line_start, word)
 
     legacy = part._collect_legacy(document, position, None)
-    model = part._collect_from_model(document, position, namespace, namespace.semantic_model)
+    model = part._collect_from_model(document, position, namespace, semantic_model)
 
     assert legacy == model
     return _documentation(model)

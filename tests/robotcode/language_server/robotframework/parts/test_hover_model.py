@@ -123,10 +123,9 @@ async def protocol_new(data_cache_storage: Path) -> AsyncIterable[RobotLanguageS
         # Vacuity guard: if the flag never reaches the server, both protocols
         # compare legacy-against-legacy and the suite is worthless.
         guard_doc = protocol.documents.get_or_open_document(_ROBOT_FILES[0], "robotframework")
-        guard_namespace = protocol.documents_cache.get_namespace(guard_doc)
-        assert guard_namespace.semantic_model is not None, (
+        assert protocol.documents_cache.get_semantic_model(guard_doc) is not None, (
             "semantic model feature flag did not reach the server: "
-            "namespace.semantic_model is None on the flag-on protocol"
+            "get_semantic_model() returns None on the flag-on protocol"
         )
         yield protocol
     finally:
@@ -305,8 +304,8 @@ def open_in_both(
         directories.append(path.parent)
         doc_old = protocol_old.documents.get_or_open_document(path, "robotframework")
         doc_new = protocol_new.documents.get_or_open_document(path, "robotframework")
-        assert protocol_old.documents_cache.get_namespace(doc_old).semantic_model is None
-        assert protocol_new.documents_cache.get_namespace(doc_new).semantic_model is not None
+        assert protocol_old.documents_cache.get_semantic_model(doc_old) is None
+        assert protocol_new.documents_cache.get_semantic_model(doc_new) is not None
         return doc_old, doc_new
 
     try:

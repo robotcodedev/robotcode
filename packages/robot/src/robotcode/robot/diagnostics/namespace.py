@@ -120,7 +120,6 @@ class NamespaceData:
     # --- Analysis results (directly serializable) ---
     diagnostics: List[Diagnostic] = field(default_factory=list)
     test_case_definitions: List[TestCaseDefinition] = field(default_factory=list)
-    semantic_model: Optional["SemanticModel"] = None
 
     # --- References via stable_id ---
     keyword_references: Dict[str, Set[Location]] = field(default_factory=dict)
@@ -516,6 +515,9 @@ class Namespace:
     def semantic_model(self) -> Optional["SemanticModel"]:
         return self._semantic_model
 
+    def drop_semantic_model(self) -> None:
+        self._semantic_model = None
+
     @_logger.call(condition=lambda self, name, **kwargs: name not in self._finder._cache)
     def find_keyword(
         self,
@@ -587,7 +589,6 @@ class Namespace:
             imports=[imp for imp in self._import_entries if imp.source is None or imp.source == self.source],
             diagnostics=list(self._diagnostics),
             test_case_definitions=list(self._test_case_definitions),
-            semantic_model=self._semantic_model,
             keyword_references=kw_refs_merged,
             variable_references=var_refs_merged,
             local_variable_assignments=var_assigns_merged,
@@ -652,11 +653,6 @@ class Namespace:
 
         for kw in library_doc.keywords:
             kw_by_id[kw.stable_id] = kw
-
-        # the init of a variables file, which the import statement of the semantic model refers to
-        for variables_entry in resolved.variables_imports.values():
-            for kw in variables_entry.library_doc.inits:
-                kw_by_id[kw.stable_id] = kw
 
         # Variables from scope layers (command_line, own, imported, builtin)
         for var in scope.iter_all():
@@ -723,15 +719,6 @@ class Namespace:
         # --- Build ScopeTree from cached local scopes + reconstructed file scope ---
         scope_tree = ScopeTree(file_scope=scope, local_scopes=list(data.local_scopes))
 
-        semantic_model = data.semantic_model
-        if semantic_model is not None:
-            semantic_model.file_scope = scope
-            semantic_model.build_index()
-
-            from .semantic_analyzer.serialization import resolve_references
-
-            resolve_references(semantic_model, kw_by_id, all_entries)
-
         # --- Build KeywordFinder ---
         search_order = tuple(imports_manager.global_library_search_order)
         finder = KeywordFinder(
@@ -775,7 +762,6 @@ class Namespace:
             scope_tree=scope_tree,
             finder=finder,
             sentinel=sentinel,
-            semantic_model=semantic_model,
             dependency_metas=resolved.dependency_metas,
             failed_imports=resolved.failed_imports,
         )
@@ -812,9 +798,14 @@ class NamespaceBuilder:
         self._workspace_languages = workspace_languages
         self._disk_info = disk_info
         self._enable_semantic_model = False
+        self._keep_semantic_model = True
 
     def set_semantic_model_enabled(self, enabled: bool) -> None:
         self._enable_semantic_model = enabled
+
+    def set_keep_semantic_model(self, keep: bool) -> None:
+        """Whether the namespace keeps the semantic model of its analysis; the analysis builds it either way."""
+        self._keep_semantic_model = keep
 
     @_logger.call
     def build(self) -> Namespace:
@@ -935,7 +926,7 @@ class NamespaceBuilder:
                 scope_tree=analyzer_result.scope_tree,
                 finder=finder,
                 sentinel=sentinel,
-                semantic_model=analyzer_result.semantic_model,
+                semantic_model=analyzer_result.semantic_model if self._keep_semantic_model else None,
                 dependency_metas=resolved.dependency_metas,
                 failed_imports=resolved.failed_imports,
                 environment_set=analyzer_result.environment_set,

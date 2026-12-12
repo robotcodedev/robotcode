@@ -330,7 +330,7 @@ def test_a_library_whose_arguments_fail_is_documented_without_them(
 ) -> None:
     monkeypatch.setattr(protocol.documents_cache.analysis_config, "semantic_model", semantic_model)
     document = open_temp_document(project / "failing.robot")
-    assert (protocol.documents_cache.get_namespace(document).semantic_model is not None) == semantic_model
+    assert (protocol.documents_cache.get_semantic_model(document) is not None) == semantic_model
 
     position = _position(document, "Library     ./faillib.py    port=80x")
     library = _target(_actions(protocol, document, Position(line=position.line, character=14)))
@@ -366,7 +366,7 @@ def test_keyword_in_an_inline_if_or_in_run_keyword_arguments(
 ) -> None:
     monkeypatch.setattr(protocol.documents_cache.analysis_config, "semantic_model", semantic_model)
     document = open_temp_document(project / "calls.robot")
-    assert (protocol.documents_cache.get_namespace(document).semantic_model is not None) == semantic_model
+    assert (protocol.documents_cache.get_semantic_model(document) is not None) == semantic_model
 
     line, text = next((i, t) for i, t in enumerate(document.text().splitlines()) if t.strip().startswith(line_start))
     target = _target(_actions(protocol, document, Position(line=line, character=text.rindex(word) + 1)))

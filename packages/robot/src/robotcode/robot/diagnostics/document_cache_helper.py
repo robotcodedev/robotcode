@@ -7,6 +7,7 @@ import weakref
 from logging import CRITICAL
 from pathlib import Path
 from typing import (
+    TYPE_CHECKING,
     Any,
     Callable,
     Dict,
@@ -60,6 +61,9 @@ from .workspace_config import (
     RobotConfig,
     WorkspaceAnalysisConfig,
 )
+
+if TYPE_CHECKING:
+    from .semantic_analyzer.model import SemanticModel
 
 
 class UnknownFileTypeError(Exception):
@@ -122,6 +126,8 @@ class DocumentsCacheHelper:
         self._project_indexes_lock = threading.RLock()
         self._project_indexes: weakref.WeakKeyDictionary[WorkspaceFolder, ProjectIndex] = weakref.WeakKeyDictionary()
         self._default_project_index: Optional[ProjectIndex] = None
+
+        self.documents_manager.did_close.add(self._on_document_closed)
 
     def get_project_index(self, document: TextDocument) -> ProjectIndex:
         return self.get_project_index_for_uri(document.uri)
@@ -481,11 +487,21 @@ class DocumentsCacheHelper:
         # the file's references stay in the index until its next analysis replaces them
         document = sender.document
         if document is not None:
-            document.remove_cache_entry(self.__get_general_namespace)
-            document.remove_cache_entry(self.__get_init_namespace)
-            document.remove_cache_entry(self.__get_resource_namespace)
+            self.__remove_namespace(document)
 
             self.namespace_invalidated(self, sender)
+
+    def __remove_namespace(self, document: TextDocument) -> None:
+        document.remove_cache_entry(self.__get_general_namespace)
+        document.remove_cache_entry(self.__get_init_namespace)
+        document.remove_cache_entry(self.__get_resource_namespace)
+        document.remove_cache_entry(self.__get_namespace_with_semantic_model)
+
+    def __cached_namespaces(self, document: TextDocument) -> Iterator[Namespace]:
+        for entry in (self.__get_general_namespace, self.__get_init_namespace, self.__get_resource_namespace):
+            namespace = document.get_cache_value(entry)
+            if namespace is not None:
+                yield namespace
 
     def __namespace_initialized(self, namespace: Namespace) -> None:
         if namespace.document is not None:
@@ -499,31 +515,55 @@ class DocumentsCacheHelper:
             result = self.get_namespace(document)
         return result
 
+    def get_namespace_with_semantic_model(self, document: TextDocument) -> Namespace:
+        """The namespace of the document with its semantic model, as long as the model is on.
+
+        Only documents analyzed while open in the editor keep their model; for any other document a namespace with
+        the model is built and kept until the document or its imports change. The document's own namespace, which
+        has the diagnostics and references, stays as it is.
+        """
+        namespace = self.get_namespace(document)
+        if namespace.semantic_model is not None or not self._is_semantic_model_enabled(document):
+            return namespace
+        return document.get_cache(self.__get_namespace_with_semantic_model)
+
+    def get_semantic_model(self, document: TextDocument) -> Optional[SemanticModel]:
+        """The semantic model of the document, `None` with the model off; see `get_namespace_with_semantic_model`."""
+        return self.get_namespace_with_semantic_model(document).semantic_model
+
+    def __get_namespace_with_semantic_model(self, document: TextDocument) -> Namespace:
+        # outside the namespace cache, the project index and the events: those belong to the document's namespace
+        result, _ = self.__build_namespace(
+            document,
+            self.get_document_type(document),
+            self.get_imports_manager(document),
+            semantic_model_enabled=True,
+            disk_info=document.disk_info,
+            keep_semantic_model=True,
+        )
+        return result
+
+    def _on_document_closed(self, sender: Any, document: TextDocument, full_close: bool) -> None:
+        for namespace in self.__cached_namespaces(document):
+            namespace.drop_semantic_model()
+        document.remove_cache_entry(self.__get_namespace_with_semantic_model)
+
     def get_only_initialized_namespace(self, document: TextDocument) -> Optional[Namespace]:
         return cast(Optional[Namespace], document.get_data(self.INITIALIZED_NAMESPACE))
 
-    def __get_namespace_for_document_type(
-        self, document: TextDocument, document_type: Optional[DocumentType]
-    ) -> Namespace:
+    def __build_namespace(
+        self,
+        document: TextDocument,
+        document_type: Optional[DocumentType],
+        imports_manager: ImportsManager,
+        *,
+        semantic_model_enabled: bool,
+        disk_info: Optional[DiskInfo],
+        keep_semantic_model: bool,
+    ) -> Tuple[Namespace, Optional[DiskInfo]]:
+        """Analyze the document; also returns `disk_info`, or `None` when the document was re-read meanwhile."""
         source = str(document.uri.to_path())
-        imports_manager = self.get_imports_manager(document)
-        semantic_model_enabled = self._is_semantic_model_enabled(document)
 
-        # Capture the disk state before the model is parsed: this snapshot can
-        # only be older than the analyzed content, never newer, so anything
-        # persisted under it self-heals with a cache miss.
-        disk_info = document.disk_info
-
-        # --- Try disk cache (cold-start acceleration) ---
-        cache_namespaces = self.analysis_config.cache.cache_namespaces
-        if cache_namespaces and document.version is None and disk_info is not None:
-            result = self._try_load_cached_namespace(
-                source, document, document_type, imports_manager, semantic_model_enabled, disk_info
-            )
-            if result is not None:
-                return result
-
-        # --- Cache miss: full build ---
         if document_type is not None and document_type == DocumentType.INIT:
             model = self.get_init_model(document)
         elif document_type is not None and document_type == DocumentType.RESOURCE:
@@ -552,8 +592,40 @@ class DocumentsCacheHelper:
             disk_info=disk_info,
         )
         builder.set_semantic_model_enabled(semantic_model_enabled)
+        builder.set_keep_semantic_model(keep_semantic_model)
 
-        result = builder.build()
+        return builder.build(), disk_info
+
+    def __get_namespace_for_document_type(
+        self, document: TextDocument, document_type: Optional[DocumentType]
+    ) -> Namespace:
+        source = str(document.uri.to_path())
+        imports_manager = self.get_imports_manager(document)
+        semantic_model_enabled = self._is_semantic_model_enabled(document)
+
+        # Capture the disk state before the model is parsed: this snapshot can
+        # only be older than the analyzed content, never newer, so anything
+        # persisted under it self-heals with a cache miss.
+        disk_info = document.disk_info
+
+        # --- Try disk cache (cold-start acceleration) ---
+        cache_namespaces = self.analysis_config.cache.cache_namespaces
+        if cache_namespaces and document.version is None and disk_info is not None:
+            result = self._try_load_cached_namespace(
+                source, document, document_type, imports_manager, semantic_model_enabled, disk_info
+            )
+            if result is not None:
+                return result
+
+        # --- Cache miss: full build ---
+        result, disk_info = self.__build_namespace(
+            document,
+            document_type,
+            imports_manager,
+            semantic_model_enabled=semantic_model_enabled,
+            disk_info=disk_info,
+            keep_semantic_model=document.opened_in_editor,
+        )
 
         # Save to disk cache — the re-checks in _namespace_is_cacheable catch
         # a watcher re-read (disk_info) and a didOpen on another thread

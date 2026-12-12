@@ -114,10 +114,9 @@ async def protocol_new(data_cache_storage: Path) -> AsyncIterable[RobotLanguageS
         # populated for an opened document so a silent fallback can never masquerade
         # as passing comparisons.
         guard_doc = protocol.documents.get_or_open_document(_ROBOT_FILES[0], "robotframework")
-        guard_namespace = protocol.documents_cache.get_namespace(guard_doc)
-        assert guard_namespace.semantic_model is not None, (
+        assert protocol.documents_cache.get_semantic_model(guard_doc) is not None, (
             "semantic model feature flag did not reach the server: "
-            "namespace.semantic_model is None on the flag-on protocol"
+            "get_semantic_model() returns None on the flag-on protocol"
         )
         yield protocol
     finally:

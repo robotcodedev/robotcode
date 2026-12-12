@@ -125,10 +125,8 @@ packages/robot/src/robotcode/robot/diagnostics/
 │   ├── variable_tokenizer.py     # Variable decomposition into sub_tokens
 │   │                             #   (all 15 variable forms, nested variables,
 │   │                             #    index access, Python expressions)
-│   ├── run_keyword.py            # Layered Run Keyword detection strategy
-│   │                             #   (Type Hints → RUN_KW_REGISTER → Hardcoded)
-│   └── serialization.py          # resolve_references() for post-unpickle,
-│                                 #   pickle helper utilities
+│   └── run_keyword.py            # Layered Run Keyword detection strategy
+│                                 #   (Type Hints → RUN_KW_REGISTER → Hardcoded)
 ├── namespace_analyzer.py  # OLD: Unchanged during parallel development
 ├── model_helper.py        # OLD: Eliminated in Phase 4 (see ModelHelper section)
 ├── namespace.py           # MODIFIED: Stores + serializes model
@@ -1048,7 +1046,6 @@ through `line_start`.
 | Concern | Mitigation |
 |---|---|
 | **Cycles in `__repr__` / `__eq__`** | `field(repr=False, compare=False)` excludes parent from both. |
-| **Pickle bloat** | Python's pickle handles cycles via the memo table — no extra code. Pickle gets ~10–20 % bigger because every node now references its parent (already serialized via the tree path). Acceptable; can add `__getstate__` / `__setstate__` on `SemanticNode` to drop and re-derive parents on unpickle if it ever bites. |
 | **Mutation drift** | Model is immutable after `build_index()`; parent is set once during analysis and never updated. |
 | **Memory** | One `Optional[SemanticNode]` per node — ~8 B per slot on CPython. For a 10K-node file that's ~80 KB. Negligible vs. the rest of the model. |
 | **Test snapshots** | `repr=False` keeps YAML / regtest dumps clean — parent doesn't appear in serialized output. |
@@ -2717,141 +2714,41 @@ RunKeywordCallStatement(
 )
 ```
 
-### Serialization (NamespaceData)
+### Which namespaces keep the model
 
-The Semantic Model must be persisted in `NamespaceData` for cache-restored namespaces.
-Since `NamespaceData` is serialized via **pickle** (`pickle.dumps()` / `pickle.loads()`
-in `data_cache.py`), the subclass hierarchy is preserved automatically — pickle stores
-the full type of each object. **No discriminator fields or parallel `*Data` classes needed.**
+Every analysis on the semantic-model path builds the `SemanticModel` in the same pass as
+the diagnostics and references. The namespace keeps it only where it is read: by the
+editor features for one document (semantic tokens, inlay hints, signature help, selection
+ranges, inline values, debug expressions, the code actions) and by `dump-model`.
 
-#### What Pickle Handles Automatically
+- **Open documents keep it.** `DocumentsCacheHelper` calls
+  `NamespaceBuilder.set_keep_semantic_model(True)` when the document is open in the editor
+  (`TextDocument.opened_in_editor`), also after each edit.
+- **Other documents drop it** right after the analysis: the workspace analysis and
+  `robotcode analyze code` keep no model. Their diagnostics, references and definitions
+  stay; project-wide queries read those.
+- **Readers ask `DocumentsCacheHelper.get_namespace_with_semantic_model(document)`** and
+  read `namespace.semantic_model` from the namespace it returns, so the model and the
+  finder, imports and variables they use come from one analysis. It returns the
+  document's namespace when that has a model; otherwise it builds a second namespace with
+  the model as a cache entry of the document, outside the namespace cache, the project
+  index and the events, and keeps it until the document or its imports change. It never
+  removes or replaces the document's namespace, so a request during a running analysis
+  waits for that analysis instead of starting a second one. Building the second namespace
+  costs one analysis of the file: with its imports loaded, under 10 ms for most files and
+  0.2–0.3 s for files of several thousand lines, about one edit of that file.
+  `get_semantic_model(document)` is its model.
+- **Closing a document drops its model** (`did_close`) and the second namespace; the
+  document's namespace stays.
+- **The namespace disk cache stores no model.** `NamespaceData` has no `semantic_model`;
+  a restored namespace gets the model when a feature asks for it. The nodes of the model
+  therefore have no pickling code.
 
-- `SemanticNode` subclass types (`SemanticStatement`, `SemanticBlock`, `DefinitionBlock`)
-- `SemanticStatement` subclass types (`ForStatement`, `WhileStatement`, etc.)
-- `NodeKind` and `TokenKind` enum values
-- `ForFlavor`, `VarScope`, `OnLimitAction`, `ForZipMode`, `ImportType` enums
-- All primitive fields (`str`, `int`, `bool`, `Optional`, `List`)
-- Nested `SemanticToken` objects including `sub_tokens`
-- Tree structure (`SemanticBlock.body` containing `SemanticNode` children)
-
-#### What Pickle Cannot Handle: Live Object References
-
-Live objects like `KeywordDoc`, `VariableDefinition`, and `LibraryEntry` are shared
-across the entire workspace and cannot be pickled as part of `NamespaceData` — they
-would create duplicated, disconnected copies. These references must be replaced with
-`stable_id` strings before pickling and resolved back to live objects after unpickling.
-
-This follows the existing pattern already used for `keyword_references` and
-`variable_references` in `NamespaceData`.
-
-#### Pickle Preparation: `__getstate__` / `__setstate__`
-
-`SemanticToken` has no live references — it is a pure value object and needs no
-custom pickle handling. Only statement subclasses carry resolved references:
-`KeywordCallStatement` (inner calls included) its `keyword_doc` and `lib_entry`,
-`ImportStatement` its `lib_entry` and `init_keyword_doc`, `TemplateDataStatement`
-its `template_keyword_doc`. Since `semantic-model-cache-references`, their
-`__getstate__` stores `KeywordDoc.stable_id` and `library_entry_key(entry)`
-(`entities.py`) instead; the model in memory keeps its objects.
-
-After unpickling, the string ids need to be resolved back to live objects:
-
-```python
-def resolve_references(
-    model: SemanticModel,
-    kw_by_id: Dict[str, KeywordDoc],
-    entry_by_key: Dict[str, LibraryEntry],
-) -> None:
-    """Resolve stable_id strings back to live objects after unpickling.
-
-    Called in Namespace.from_data() after the lookup maps are built.
-    Mutates the model in-place. Traverses both the flat statement list
-    and the tree structure (if root is set) to resolve all references.
-    """
-    for stmt in model.statements:
-        _resolve_statement(stmt, kw_by_id, entry_by_key)
-
-    # Also traverse tree structure
-    if model.root is not None:
-        _resolve_block(model.root, kw_by_id, entry_by_key)
-
-
-def _resolve_block(block, kw_by_id, entry_by_key):
-    """Recursively resolve references in a block and its children."""
-    if block.header is not None:
-        _resolve_statement(block.header, kw_by_id, entry_by_key)
-    for child in block.body:
-        if isinstance(child, SemanticBlock):
-            _resolve_block(child, kw_by_id, entry_by_key)
-        elif isinstance(child, SemanticStatement):
-            _resolve_statement(child, kw_by_id, entry_by_key)
-
-
-def _resolve_statement(stmt, kw_by_id, entry_by_key):
-    """Resolve statement-level references based on subclass type."""
-    if isinstance(stmt, RunKeywordCallStatement):
-        # Resolve inner calls recursively (check RunKeyword before KeywordCall
-        # since RunKeywordCallStatement is a subclass of KeywordCallStatement)
-        for inner in stmt.inner_calls:
-            _resolve_statement(inner, kw_by_id, entry_by_key)
-        if isinstance(stmt.keyword_doc, str):
-            stmt.keyword_doc = kw_by_id.get(stmt.keyword_doc)
-        if isinstance(stmt.lib_entry, str):
-            stmt.lib_entry = entry_by_key.get(stmt.lib_entry)
-    elif isinstance(stmt, KeywordCallStatement):
-        if isinstance(stmt.keyword_doc, str):
-            stmt.keyword_doc = kw_by_id.get(stmt.keyword_doc)
-        if isinstance(stmt.lib_entry, str):
-            stmt.lib_entry = entry_by_key.get(stmt.lib_entry)
-    elif isinstance(stmt, TemplateDataStatement):
-        if isinstance(stmt.template_keyword_doc, str):
-            stmt.template_keyword_doc = kw_by_id.get(stmt.template_keyword_doc)
-    elif isinstance(stmt, ImportStatement):
-        if isinstance(stmt.lib_entry, str):
-            stmt.lib_entry = entry_by_key.get(stmt.lib_entry)
-        if isinstance(stmt.init_keyword_doc, str):
-            stmt.init_keyword_doc = kw_by_id.get(stmt.init_keyword_doc)
-```
-
-`from_data()` builds `kw_by_id` from the keywords and inits of the resolved
-libraries and resource files, the inits of the variables files and the file's
-own keywords. A `stable_id` is not unique when one library is imported twice
-with different arguments; `kw_by_id` then holds one of the keywords, the same
-way `to_data()` merges their entries in `keyword_references`.
-
-#### In NamespaceData
-
-```python
-@dataclass
-class NamespaceData:
-    ...
-    # The model is pickled directly — no parallel Data classes needed.
-    # Tokens are pure value objects (no live references).
-    # Statement-level live references (keyword_doc, lib_entry) are replaced
-    # with stable_id strings via __getstate__ on the statement subclasses.
-    semantic_model: Optional[SemanticModel] = None
-```
-
-#### to_data() / from_data() Integration
-
-```python
-# to_data() — no special handling needed, pickle calls __getstate__ on statements automatically
-def to_data(self) -> NamespaceData:
-    ...
-    return NamespaceData(
-        ...
-        semantic_model=self._semantic_model,  # pickle handles the rest
-    )
-
-# from_data() — resolve stable_ids after unpickling
-def from_data(cls, data, ...):
-    ...
-    # After building kw_by_id, entry_by_key maps:
-    if data.semantic_model is not None:
-        resolve_references(data.semantic_model, kw_by_id, entry_by_key)
-        data.semantic_model.build_index()
-    ...
-```
+Keeping and caching the model of every file made the first analysis of a 718-file part of
+a 44,000-file project 2.2–2.9 s slower than the legacy path and the restore from the cache
+1.7 s slower, and needed 118 MB more memory and four times the cache: mostly garbage
+collection over the kept models and pickling them. Dropping the model after the analysis
+brought all four back to the level of the legacy path (`semantic-model-on-demand`).
 
 ---
 
@@ -3175,7 +3072,7 @@ coverage from the start.
 | Individual AST node types | **None** | Partial via `.robot` test files |
 
 All tests in `tests/robotcode/robot/diagnostics/test_semantic_analyzer/` — **495+ tests passing on RF 7.4** (variants per RF version due to feature gates).
-Test files: `test_model.py`, `test_run_keyword.py`, `test_run_keyword_integration.py`, `test_serialization.py`, `test_variable_tokenizer.py`, `test_analyzer.py`, `test_argument_info.py`, `test_analyzer_snapshot.py`, `test_variable_pipeline_comparison.py`, `test_nested_variable_resolution.py`, `test_parent_navigation.py`.
+Test files: `test_model.py`, `test_run_keyword.py`, `test_run_keyword_integration.py`, `test_variable_tokenizer.py`, `test_analyzer.py`, `test_argument_info.py`, `test_analyzer_snapshot.py`, `test_variable_pipeline_comparison.py`, `test_nested_variable_resolution.py`, `test_parent_navigation.py`.
 
 LSP-feature-side equivalence tests for the semantic-model migration live separately under
 `tests/robotcode/language_server/robotframework/parts/`: `test_inlay_hint_model.py`,
@@ -3211,7 +3108,7 @@ Handcrafted `SemanticModel` instances with synthetic statements and tokens.
 
 #### Level B: Transformer Module Tests (Unit Tests with RF Parser)
 
-Tests for `variable_tokenizer.py`, `run_keyword.py`, `serialization.py`.
+Tests for `variable_tokenizer.py` and `run_keyword.py`.
 These use RF's parser/types but not the full analyzer pipeline.
 
 - **`test_variable_tokenizer.py`** — Parametrized over all 15 variable forms
@@ -3224,10 +3121,6 @@ These use RF's parser/types but not the full analyzer pipeline.
   Hardcoded → regular keyword). Parametrized inner keyword position detection for
   `Run Keyword`, `Run Keywords` (AND-splitting), `Run Keyword If` (ELSE-branching),
   `Run Keyword And Continue On Failure`.
-
-- **`test_serialization.py`** — Pickle roundtrip: references become stable IDs in
-  `__getstate__`, restored via `resolve_references()`. Sub-token trees survive
-  serialization. Unknown IDs become `None`.
 
 #### Level C: Analyzer Integration Tests (Real `.robot` Files)
 
@@ -3276,8 +3169,6 @@ After Phase 4, the parameterization is removed.
 
 - **`test_analyzer_performance.py`** — Relative benchmarks (not absolute timings):
   - **Overhead:** `SemanticAnalyzer` ≤ 30% slower than `NamespaceAnalyzer` (warmup + N runs)
-  - **Memory:** `SemanticModel` ≤ 500KB per file (estimated via pickle size)
-  - **Serialization:** pickle roundtrip + `resolve_references()` ≤ 50ms per file
 
 ### Test Level Summary
 

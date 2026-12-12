@@ -83,8 +83,6 @@ _SERIALIZED_FIELDS: Dict[type, FrozenSet[str]] = {
 }
 
 _SKIPPED_FIELDS: Dict[type, FrozenSet[str]] = {
-    # `range` is derived from line/col_offset/length in __post_init__.
-    SemanticToken: frozenset({"range"}),
     # `parent` back-pointers create cycles; structure is implicit in nesting.
     SemanticNode: frozenset({"parent"}),
 }

@@ -213,6 +213,9 @@ def refactor_part_factory(
         def __init__(self) -> None:
             self._parent_mock = mocker.MagicMock()
             self._parent_mock.documents_cache.get_namespace.side_effect = lambda doc: doc.__test_namespace__
+            self._parent_mock.documents_cache.get_namespace_with_semantic_model.side_effect = lambda doc: (
+                doc.__test_namespace__
+            )
             self._parent_mock.documents_cache.get_model.side_effect = lambda doc, *args, **kwargs: doc.__test_ast__
 
         @property
@@ -353,7 +356,7 @@ def test_dispatcher_uses_model_when_semantic_model_present(
     spy_model = mocker.spy(part, "_assign_result_insert_position_from_model")
     spy_legacy = mocker.spy(part, "_assign_result_insert_position_legacy")
 
-    part._assign_result_insert_position(document, Position(line=2, character=5), namespace)
+    part._assign_result_insert_position(document, Position(line=2, character=5), namespace, namespace.semantic_model)
 
     assert spy_model.called
     assert not spy_legacy.called
@@ -374,7 +377,7 @@ def test_dispatcher_falls_back_to_legacy_when_no_semantic_model(
     spy_model = mocker.spy(part, "_assign_result_insert_position_from_model")
     spy_legacy = mocker.spy(part, "_assign_result_insert_position_legacy")
 
-    part._assign_result_insert_position(document, Position(line=2, character=5), namespace)
+    part._assign_result_insert_position(document, Position(line=2, character=5), namespace, namespace.semantic_model)
 
     assert not spy_model.called
     assert spy_legacy.called

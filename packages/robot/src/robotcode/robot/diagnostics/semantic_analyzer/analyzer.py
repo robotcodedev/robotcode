@@ -458,7 +458,7 @@ class SemanticAnalyzer(Visitor):
             if (
                 token.kind is TokenKind.VARIABLE
                 and sub.kind is TokenKind.VARIABLE_BASE
-                and (sub.range.start.line, sub.range.start.character) in starts
+                and (sub.line - 1, sub.col_offset) in starts
             ):
                 token.modifiers = (token.modifiers or frozenset()) | {TokenModifier.ARGUMENT}
 

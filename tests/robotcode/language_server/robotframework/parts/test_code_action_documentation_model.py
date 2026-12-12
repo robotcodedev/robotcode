@@ -235,6 +235,9 @@ def code_action_part_factory(
         def __init__(self) -> None:
             self._parent_mock = mocker.MagicMock()
             self._parent_mock.documents_cache.get_namespace.side_effect = lambda doc: doc.__test_namespace__
+            self._parent_mock.documents_cache.get_namespace_with_semantic_model.side_effect = lambda doc: (
+                doc.__test_namespace__
+            )
             self._parent_mock.documents_cache.get_model.side_effect = lambda doc, *args, **kwargs: doc.__test_ast__
             # `build_url` reads `parent.http_server.base_url` and
             # `parent.workspace.get_workspace_folder(...)`. Wire both

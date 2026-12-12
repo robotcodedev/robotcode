@@ -58,11 +58,11 @@ class RobotInlineValueProtocolPart(RobotLanguageServerProtocolPart):
 
         # TODO make this configurable
 
-        namespace = self.parent.documents_cache.get_namespace(document)
+        namespace = self.parent.documents_cache.get_namespace_with_semantic_model(document)
+        semantic_model = namespace.semantic_model
 
         real_range = Range(range.start, min(range.end, context.stopped_location.end))
 
-        semantic_model = namespace.semantic_model
         if semantic_model is not None:
             return self._collect_from_model(semantic_model, real_range, context)
 

@@ -133,14 +133,12 @@ def dump_model(
 
     try:
         document = analyzer.workspace.documents.get_or_open_document(file.absolute())
-        namespace = provider.document_cache.get_namespace(document)
-        namespace.analyze()
+        semantic_model = provider.document_cache.get_semantic_model(document)
     except (SystemExit, KeyboardInterrupt):
         raise
     except BaseException as e:
         raise click.ClickException(f"cannot analyze '{file}': {e}") from e
 
-    semantic_model = namespace.semantic_model
     if semantic_model is None:
         raise click.ClickException(f"no semantic model was built for '{file}'")
 

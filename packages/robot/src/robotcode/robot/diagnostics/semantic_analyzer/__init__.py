@@ -35,7 +35,6 @@ from .nodes import (
     WhileStatement,
 )
 from .run_keyword import KeywordArgumentStrategy, get_keyword_argument_strategy
-from .serialization import resolve_references
 from .variable_tokenizer import build_variable_sub_tokens
 
 __all__ = [
@@ -74,5 +73,4 @@ __all__ = [
     "WhileStatement",
     "build_variable_sub_tokens",
     "get_keyword_argument_strategy",
-    "resolve_references",
 ]

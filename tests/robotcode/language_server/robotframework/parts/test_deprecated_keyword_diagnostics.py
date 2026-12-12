@@ -113,8 +113,8 @@ def _deprecated_diagnostics(protocol: Any, keyword: str) -> List[Diagnostic]:
     path = Path(files, f"suite_{next(_file_counter)}.robot")
     path.write_text(f"{SUITE_HEADER}    {keyword}\n", encoding="utf-8")
     document = lsp.documents.get_or_open_document(path, "robotframework")
+    assert (lsp.documents_cache.get_semantic_model(document) is not None) == semantic_model
     namespace = lsp.documents_cache.get_namespace(document)
-    assert (namespace.semantic_model is not None) == semantic_model
     return [d for d in namespace.diagnostics if d.code == "DeprecatedKeyword"]
 
 

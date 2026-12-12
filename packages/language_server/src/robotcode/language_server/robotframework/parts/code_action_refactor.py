@@ -414,6 +414,7 @@ class RobotCodeActionRefactorProtocolPart(RobotLanguageServerProtocolPart, CodeA
         document: TextDocument,
         position: Position,
         namespace: Namespace,
+        semantic_model: Optional[SemanticModel],
     ) -> Optional[Position]:
         """Determine the insert position for the `${var}=    ` prefix when
         offering "Assign keyword result to variable". Returns the Position
@@ -423,7 +424,6 @@ class RobotCodeActionRefactorProtocolPart(RobotLanguageServerProtocolPart, CodeA
         SemanticModel-based when available; falls back to the AST walk
         otherwise. Both paths must agree on the insert column.
         """
-        semantic_model = namespace.semantic_model
         if semantic_model is not None:
             return self._assign_result_insert_position_from_model(position, semantic_model)
         return self._assign_result_insert_position_legacy(document, position)
@@ -498,8 +498,9 @@ class RobotCodeActionRefactorProtocolPart(RobotLanguageServerProtocolPart, CodeA
         ):
             return None
 
-        namespace = self.parent.documents_cache.get_namespace(document)
-        if self._assign_result_insert_position(document, range.start, namespace) is None:
+        namespace = self.parent.documents_cache.get_namespace_with_semantic_model(document)
+        semantic_model = namespace.semantic_model
+        if self._assign_result_insert_position(document, range.start, namespace, semantic_model) is None:
             return None
 
         return [
@@ -530,8 +531,9 @@ class RobotCodeActionRefactorProtocolPart(RobotLanguageServerProtocolPart, CodeA
         if document is None:
             return None
 
-        namespace = self.parent.documents_cache.get_namespace(document)
-        start = self._assign_result_insert_position(document, range.start, namespace)
+        namespace = self.parent.documents_cache.get_namespace_with_semantic_model(document)
+        semantic_model = namespace.semantic_model
+        start = self._assign_result_insert_position(document, range.start, namespace, semantic_model)
         if start is None:
             return None
 

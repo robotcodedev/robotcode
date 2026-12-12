@@ -2094,9 +2094,9 @@ class RobotSemanticTokenProtocolPart(RobotLanguageServerProtocolPart):
             SemanticTokens with encoded token data
         """
         model = self.parent.documents_cache.get_model(document)
-        namespace = self.parent.documents_cache.get_namespace(document)
-
+        namespace = self.parent.documents_cache.get_namespace_with_semantic_model(document)
         semantic_model = namespace.semantic_model
+
         if semantic_model is not None:
             return self.token_generator.collect_tokens_from_model(
                 document,

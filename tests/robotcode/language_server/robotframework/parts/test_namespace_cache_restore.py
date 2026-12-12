@@ -4,9 +4,9 @@ A suite is opened, closed and opened again. The first time its namespace is
 analyzed fresh and stored in the cache; the second time it is restored from
 there. Both namespaces must have the same entries in `namespace_references`,
 also when the suite imports something that is already loaded implicitly or
-through a resource file. A restored semantic model must refer to the keywords
-and imports of the restored namespace, also after the editor opens the file,
-and find the variables of its imports, which the cache entry does not hold.
+through a resource file. With the semantic model on, the features of a file
+opened after a restart answer as for a fresh analysis, and the cache entry of a
+file does not grow with the unused variables of its imports.
 """
 
 import pickle
@@ -21,7 +21,6 @@ from robotcode.core.text_document import TextDocument
 from robotcode.core.uri import Uri
 from robotcode.language_server.robotframework.protocol import RobotLanguageServerProtocol
 from robotcode.robot.diagnostics.namespace import Namespace
-from robotcode.robot.diagnostics.semantic_analyzer.nodes import ImportStatement, KeywordCallStatement
 from tests.robotcode.language_server.robotframework.tools import write_project
 
 ARGLIB = """\
@@ -198,7 +197,7 @@ def _documentation_targets(protocol: RobotLanguageServerProtocol, document: Text
     ]
 
 
-def test_restored_semantic_model_refers_to_the_restored_keywords_and_imports(
+def test_documentation_targets_after_a_restart(
     protocol: RobotLanguageServerProtocol,
     tmp_path: Path,
     mocker: MockerFixture,
@@ -226,27 +225,6 @@ def test_restored_semantic_model_refers_to_the_restored_keywords_and_imports(
     assert any(Path(call.args[0].source) == suite for call in from_data.call_args_list)
     assert restored == fresh
     assert all(target is not None for target in restored)
-
-    model = namespace.semantic_model
-    assert model is not None
-    collections_import, variables_import, log, append = (model.statement_at(line) for line in (2, 3, 7, 8))
-    assert isinstance(collections_import, ImportStatement)
-    assert isinstance(variables_import, ImportStatement)
-    assert isinstance(log, KeywordCallStatement)
-    assert isinstance(append, KeywordCallStatement)
-    builtin = namespace.libraries["BuiltIn"]
-    collections = namespace.libraries["Collections"]
-    variables = next(iter(namespace.variables_imports.values()))
-    # the objects of the restored namespace, not copies
-    assert any(keyword is log.keyword_doc for keyword in builtin.library_doc.keywords)
-    assert log.keyword_doc is not None
-    assert log.keyword_doc.parent is builtin.library_doc
-    assert append.lib_entry is collections
-    assert any(keyword is append.keyword_doc for keyword in collections.library_doc.keywords)
-    assert collections_import.lib_entry is collections
-    assert variables_import.lib_entry is variables
-    # only Robot Framework < 7.0 gives a variables file an init
-    assert variables_import.init_keyword_doc is next(iter(variables.library_doc.inits), None)
 
 
 RESOURCE_SUITE = """\
@@ -280,12 +258,11 @@ def test_a_cached_namespace_does_not_grow_with_the_unused_variables_of_its_impor
             tmp_path / str(count), {"suite.robot": RESOURCE_SUITE, "vars.resource": _resource_with_variables(count)}
         )
         try:
-            namespace = protocol.documents_cache.get_namespace(
-                protocol.documents.get_or_open_document(project / "suite.robot", "robotframework")
-            )
-            assert namespace.semantic_model is not None
+            document = protocol.documents.get_or_open_document(project / "suite.robot", "robotframework")
             # what the namespace disk cache stores for the suite
+            namespace = protocol.documents_cache.get_namespace(document)
             sizes.append(len(pickle.dumps(namespace.to_data(), protocol=pickle.HIGHEST_PROTOCOL)))
+            assert protocol.documents_cache.get_semantic_model(document) is not None
         finally:
             _close_project(protocol, project)
 
@@ -299,7 +276,7 @@ async def _debug_expression(protocol: RobotLanguageServerProtocol, document: Tex
     return result.expression if result is not None else None
 
 
-async def test_restored_semantic_model_finds_the_variables_of_the_imports(
+async def test_debug_expression_of_an_imported_variable_after_a_restart(
     protocol: RobotLanguageServerProtocol,
     tmp_path: Path,
     mocker: MockerFixture,
