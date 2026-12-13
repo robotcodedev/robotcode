@@ -26,7 +26,7 @@ from robotcode.robot.utils import RF_VERSION
 AnalyzerFactory = Callable[..., AnalyzerResult]
 
 
-def _builtin_kw(name: str, args_to_process: Optional[int] = None) -> KeywordDoc:
+def _builtin_kw(name: str) -> KeywordDoc:
     """Create a BuiltIn KeywordDoc that is recognized as a run keyword."""
     return KeywordDoc(
         line_no=-1,
@@ -38,7 +38,6 @@ def _builtin_kw(name: str, args_to_process: Optional[int] = None) -> KeywordDoc:
         libname=BUILTIN_LIBRARY_NAME,
         arguments=[],
         arguments_spec=None,
-        args_to_process=args_to_process,
     )
 
 
@@ -210,7 +209,7 @@ Example
     Wait Until Keyword Succeeds    3x    1s    Log    hello
 """,
             {
-                "Wait Until Keyword Succeeds": _builtin_kw("Wait Until Keyword Succeeds", args_to_process=2),
+                "Wait Until Keyword Succeeds": _builtin_kw("Wait Until Keyword Succeeds"),
                 "Log": _regular_kw("Log"),
             },
         )

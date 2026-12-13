@@ -63,7 +63,6 @@ from robot.running.arguments.argumentspec import (
 from robot.running.arguments.embedded import EmbeddedArguments
 from robot.running.builder.transformers import ResourceBuilder
 from robot.running.outputcapture import OutputCapturer
-from robot.running.runkwregister import RUN_KW_REGISTER
 from robot.utils.escaping import unescape
 from robot.utils.htmlformatters import HeaderFormatter as RobotHeaderFormatter
 from robot.utils.importer import Importer
@@ -201,6 +200,29 @@ ALL_RUN_KEYWORDS = [
     *RUN_KEYWORD_WITH_CONDITION_NAMES.keys(),
     RUN_KEYWORDS_NAME,
     RUN_KEYWORD_IF_NAME,
+]
+
+# BuiltIn keywords that run no keyword but whose arguments Robot Framework passes unresolved,
+# without resolving named arguments, as for the Run Keyword variants.
+UNRESOLVED_ARGUMENTS_KEYWORD_NAMES = [
+    "Comment",
+    "Create Dictionary",
+    "Get Variable Value",
+    "Import Library",
+    "Import Resource",
+    "Import Variables",
+    "Log Many",
+    "Pass Execution If",
+    "Return From Keyword",
+    "Return From Keyword If",
+    "Set Global Variable",
+    "Set Local Variable",
+    "Set Suite Variable",
+    "Set Task Variable",
+    "Set Test Variable",
+    "Set Variable If",
+    "Variable Should Exist",
+    "Variable Should Not Exist",
 ]
 
 BUILTIN_LIBRARY_NAME = "BuiltIn"
@@ -878,7 +900,6 @@ class ArgumentSpec:
         arguments: Any,
         variables: Any,
         resolve_named: bool = True,
-        resolve_variables_until: Any = None,
         dict_to_kwargs: bool = False,
         validate: bool = True,
     ) -> Tuple[List[Any], List[Tuple[str, Any]]]:
@@ -910,20 +931,11 @@ class ArgumentSpec:
                 )
         self._robot_arguments.name = self.name
         if validate:
-            if RF_VERSION < (7, 0):
-                resolver = ArgumentResolver(
-                    self._robot_arguments,
-                    resolve_named=resolve_named,
-                    resolve_variables_until=resolve_variables_until,
-                    dict_to_kwargs=dict_to_kwargs,
-                )
-            else:
-                resolver = ArgumentResolver(
-                    self._robot_arguments,
-                    resolve_named=resolve_named,
-                    resolve_args_until=resolve_variables_until,
-                    dict_to_kwargs=dict_to_kwargs,
-                )
+            resolver = ArgumentResolver(
+                self._robot_arguments,
+                resolve_named=resolve_named,
+                dict_to_kwargs=dict_to_kwargs,
+            )
             return cast(
                 Tuple[List[Any], List[Tuple[str, Any]]],
                 resolver.resolve(arguments, variables),
@@ -935,11 +947,9 @@ class ArgumentSpec:
 
         positional, named = MyNamedArgumentResolver(self._robot_arguments).resolve(arguments, variables)
         if RF_VERSION < (7, 0):
-            positional, named = ArgumentsVariableReplacer(resolve_variables_until).replace(positional, named, variables)
+            positional, named = ArgumentsVariableReplacer().replace(positional, named, variables)
         else:
-            positional, named = ArgumentsVariableReplacer(self._robot_arguments, resolve_variables_until).replace(
-                positional, named, variables
-            )
+            positional, named = ArgumentsVariableReplacer(self._robot_arguments).replace(positional, named, variables)
         positional, named = DictToKwargs(self._robot_arguments, dict_to_kwargs).handle(positional, named)
         return positional, named
 
@@ -962,8 +972,6 @@ class KeywordDoc(SourceEntity):
     is_error_handler: bool = False
     error_handler_message: Optional[str] = field(default=None, compare=False)
     is_initializer: bool = False
-    is_registered_run_keyword: bool = field(default=False, compare=False)
-    args_to_process: Optional[int] = field(default=None, compare=False)
     deprecated: bool = field(default=False, compare=False)
     return_type: Optional[str] = field(default=None, compare=False)
     return_doc: str = field(default="", compare=False)
@@ -1490,6 +1498,11 @@ class KeywordDoc(SourceEntity):
 
     def is_any_run_keyword(self) -> bool:
         return self.libname == BUILTIN_LIBRARY_NAME and self.name in ALL_RUN_KEYWORDS
+
+    def gets_arguments_unresolved(self) -> bool:
+        return self.libname == BUILTIN_LIBRARY_NAME and (
+            self.name in ALL_RUN_KEYWORDS or self.name in UNRESOLVED_ARGUMENTS_KEYWORD_NAMES
+        )
 
     def is_run_keyword(self) -> bool:
         return self.libname == BUILTIN_LIBRARY_NAME and self.name in RUN_KEYWORD_NAMES
@@ -3633,13 +3646,6 @@ def get_library_doc_from_library(
             else:
                 keyword_wrappers = [KeywordWrapper(k, kw_source) for k in lib.keywords]
 
-            def get_args_to_process(libdoc_name: str, kw_name: str) -> Any:
-                result = RUN_KW_REGISTER.get_args_to_process(libdoc_name, kw_name)
-                if result == -1:
-                    return None
-
-                return result
-
             keyword_docs = [
                 (kw_doc, k, _get(lambda: get_docstring_info(kw_doc, k, False)))
                 for kw_doc, k in [(KeywordDocBuilder().build_keyword(k), k) for k in keyword_wrappers]
@@ -3668,8 +3674,6 @@ def get_library_doc_from_library(
                             doc_format=str(lib.doc_format) or ROBOT_DOC_FORMAT,
                             is_error_handler=kw[1].is_error_handler,
                             error_handler_message=kw[1].error_handler_message,
-                            is_registered_run_keyword=RUN_KW_REGISTER.is_run_keyword(libdoc.name, kw[0].name),
-                            args_to_process=get_args_to_process(libdoc.name, kw[0].name),
                             deprecated=kw[0].deprecated,
                             arguments_spec=_get(
                                 lambda: (

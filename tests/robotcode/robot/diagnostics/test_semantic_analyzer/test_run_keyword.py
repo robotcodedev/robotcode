@@ -2,10 +2,9 @@
 
 Tests are organized by detection layer:
 - Layer 1: Type hint detection (RF 7.4+) via is_keyword_name / is_keyword_argument
-- Layer 2: RUN_KW_REGISTER (third-party libraries registered via register_run_keyword)
-- Layer 3: Hardcoded name lists (BuiltIn fallback, used on RF < 7.4)
+- Layer 2: Hardcoded name lists (BuiltIn fallback, used on RF < 7.4)
 
-Priority: Layer 1 > Layer 2 > Layer 3.
+Priority: Layer 1 > Layer 2.
 """
 
 import pytest
@@ -28,7 +27,6 @@ def _make_kw(
     name: str = "My Keyword",
     libname: str = "MyLib",
     arguments: list[ArgumentInfo] | None = None,
-    is_registered_run_keyword: bool = False,
 ) -> KeywordDoc:
     """Build a minimal KeywordDoc for testing."""
     return KeywordDoc(
@@ -40,7 +38,6 @@ def _make_kw(
         name=name,
         libname=libname,
         arguments=arguments or [],
-        is_registered_run_keyword=is_registered_run_keyword,
     )
 
 
@@ -85,31 +82,12 @@ class TestLayer1TypeHints:
 
     def test_no_type_hints_does_not_trigger_layer1(self) -> None:
         kw = _make_kw(arguments=[_arg("condition"), _arg("name"), _arg("args")])
-        # Falls through to Layer 3 (or None if not a BuiltIn keyword)
+        # Falls through to Layer 2 (or None if not a BuiltIn keyword)
         assert get_keyword_argument_strategy(kw) is None
 
 
-class TestLayer2RegisteredRunKeyword:
-    """Layer 2: is_registered_run_keyword=True and no type hints → REGISTERED."""
-
-    def test_registered_keyword_detected(self) -> None:
-        kw = _make_kw(is_registered_run_keyword=True)
-        assert get_keyword_argument_strategy(kw) == KeywordArgumentStrategy.REGISTERED
-
-    def test_registered_with_plain_args_detected(self) -> None:
-        kw = _make_kw(
-            arguments=[_arg("name"), _arg("args")],
-            is_registered_run_keyword=True,
-        )
-        assert get_keyword_argument_strategy(kw) == KeywordArgumentStrategy.REGISTERED
-
-    def test_not_registered_does_not_trigger_layer2(self) -> None:
-        kw = _make_kw(is_registered_run_keyword=False)
-        assert get_keyword_argument_strategy(kw) is None
-
-
-class TestLayer3Hardcoded:
-    """Layer 3: BuiltIn Run Keyword variants detected by name when no type hints or register."""
+class TestLayer2Hardcoded:
+    """Layer 2: BuiltIn Run Keyword variants detected by name when no type hints."""
 
     @pytest.mark.parametrize("kw_name", list(ALL_RUN_KEYWORDS))
     def test_all_builtin_run_keywords_detected(self, kw_name: str) -> None:
@@ -127,14 +105,7 @@ class TestLayer3Hardcoded:
 
 
 class TestLayerPriority:
-    """Layer 1 beats Layer 2 beats Layer 3."""
-
-    def test_type_hints_beat_registered(self) -> None:
-        kw = _make_kw(
-            arguments=[_arg("name", is_keyword_name=True)],
-            is_registered_run_keyword=True,
-        )
-        assert get_keyword_argument_strategy(kw) == KeywordArgumentStrategy.TYPE_HINTS
+    """Layer 1 beats Layer 2."""
 
     def test_type_hints_beat_hardcoded(self) -> None:
         kw = _make_kw(
@@ -143,14 +114,6 @@ class TestLayerPriority:
             arguments=[_arg("name", is_keyword_name=True)],
         )
         assert get_keyword_argument_strategy(kw) == KeywordArgumentStrategy.TYPE_HINTS
-
-    def test_registered_beats_hardcoded(self) -> None:
-        kw = _make_kw(
-            name="Run Keyword",
-            libname=BUILTIN_LIBRARY_NAME,
-            is_registered_run_keyword=True,
-        )
-        assert get_keyword_argument_strategy(kw) == KeywordArgumentStrategy.REGISTERED
 
 
 class TestRegularKeywords:
@@ -231,7 +194,7 @@ class TestBuiltinTypeHintsRF74:
 
 @pytest.mark.skipif(RF_VERSION >= (7, 4), reason="Tests RF < 7.4 fallback to hardcoded layer")
 class TestBuiltinHardcodedFallbackPreRF74:
-    """On RF < 7.4, type hints are absent; BuiltIn Run Keywords must be detected via Layer 3."""
+    """On RF < 7.4, type hints are absent; BuiltIn Run Keywords must be detected via Layer 2."""
 
     @pytest.mark.parametrize("kw_name", list(ALL_RUN_KEYWORDS))
     def test_all_builtin_run_keywords_use_hardcoded(self, kw_name: str) -> None:
@@ -247,5 +210,5 @@ class TestBuiltinHardcodedFallbackPreRF74:
         args = [ArgumentInfo.from_robot(a) for a in parser.parse(method)]
 
         kw = _make_kw(name=kw_name, libname=BUILTIN_LIBRARY_NAME, arguments=args)
-        # On RF < 7.4, no type hints → should fall through to Layer 3
+        # On RF < 7.4, no type hints → should fall through to Layer 2
         assert get_keyword_argument_strategy(kw) == KeywordArgumentStrategy.HARDCODED

@@ -247,8 +247,7 @@ class RobotInlayHintProtocolPart(RobotLanguageServerProtocolPart, ModelHelper):
                     positional, _ = kw_doc.arguments_spec.resolve(
                         arg_values,
                         None,
-                        resolve_variables_until=kw_doc.args_to_process,
-                        resolve_named=not kw_doc.is_any_run_keyword(),
+                        resolve_named=not kw_doc.gets_arguments_unresolved(),
                         validate=False,
                     )
                 except DataError:
@@ -367,8 +366,7 @@ class RobotInlayHintProtocolPart(RobotLanguageServerProtocolPart, ModelHelper):
                     positional, _ = kw_doc.arguments_spec.resolve(
                         [a.value for a in arguments],
                         None,
-                        resolve_variables_until=kw_doc.args_to_process,
-                        resolve_named=not kw_doc.is_any_run_keyword(),
+                        resolve_named=not kw_doc.gets_arguments_unresolved(),
                         validate=False,
                     )
                 except DataError:

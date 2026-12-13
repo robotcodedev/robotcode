@@ -126,7 +126,7 @@ packages/robot/src/robotcode/robot/diagnostics/
 │   │                             #   (all 15 variable forms, nested variables,
 │   │                             #    index access, Python expressions)
 │   └── run_keyword.py            # Layered Run Keyword detection strategy
-│                                 #   (Type Hints → RUN_KW_REGISTER → Hardcoded)
+│                                 #   (Type Hints → Hardcoded)
 ├── namespace_analyzer.py  # OLD: Unchanged during parallel development
 ├── model_helper.py        # OLD: Eliminated in Phase 4 (see ModelHelper section)
 ├── namespace.py           # MODIFIED: Stores + serializes model
@@ -2502,11 +2502,14 @@ The `_analyze_run_keyword()` method in `NamespaceAnalyzer` handles four cases:
 3. **Run Keywords** — all arguments are keyword names, split by `AND`
 4. **Run Keyword If** — recursive: condition, keyword, args, ELSE IF/ELSE branches
 
-Additionally, `RUN_KW_REGISTER.is_run_keyword()` checks for third-party libraries that
-registered themselves via `robot.libraries.BuiltIn.register_run_keyword()`.
+RobotCode does not read Robot Framework's run-keyword register (`register_run_keyword`,
+`run_keyword_variant`). It is not a stable public API, and BuiltIn also registers keywords that
+run no keyword, only to get their arguments unresolved. Those keywords are listed in
+`UNRESOLVED_ARGUMENTS_KEYWORD_NAMES`. For them and for the Run Keyword variants, the argument
+check resolves no named arguments (`KeywordDoc.gets_arguments_unresolved()`), as Robot Framework does.
 
 **Limitations of the current approach:**
-- Only works for known BuiltIn keywords and explicitly registered third-party keywords
+- Only works for known BuiltIn keywords
 - Positional index logic is fragile and must be maintained manually
 - Cannot detect keyword arguments in arbitrary library keywords
 
@@ -2585,30 +2588,21 @@ The Semantic Model builder should use a layered approach for maximum compatibili
 │                                                         │
 │ Works for ANY library. General. Future-proof.           │
 ├─────────────────────────────────────────────────────────┤
-│ Layer 2: RUN_KW_REGISTER (all RF versions)              │
-│                                                         │
-│ Check RUN_KW_REGISTER.is_run_keyword(libname, kwname):  │
-│   • Third-party libraries that called                   │
-│     register_run_keyword() at import time               │
-│   • Returns args_to_process count                       │
-│                                                         │
-│ Works for libraries using the traditional API.          │
-├─────────────────────────────────────────────────────────┤
-│ Layer 3: Hardcoded Name Lists (fallback)                │
+│ Layer 2: Hardcoded Name Lists (BuiltIn)                 │
 │                                                         │
 │ RUN_KEYWORD_NAMES, RUN_KEYWORD_WITH_CONDITION_NAMES,    │
 │ RUN_KEYWORD_IF_NAME, RUN_KEYWORDS_NAME                  │
 │                                                         │
-│ Only for BuiltIn keywords on RF < 7.4 where type hints  │
-│ are not available. Will eventually become unnecessary.  │
+│ BuiltIn's Run Keyword variants on every RF version:     │
+│ _analyze_run_keyword routes them here first, because    │
+│ ELSE/ELSE IF and AND splitting has no type hint.        │
 └─────────────────────────────────────────────────────────┘
 ```
 
 **Resolution order:**
 1. If `KeywordDoc` has arguments with `KeywordName`/`KeywordArgument` type annotations → use them
-2. Else if `RUN_KW_REGISTER.is_run_keyword()` → use `args_to_process` positional logic
-3. Else if keyword name matches hardcoded lists → use current `_analyze_run_keyword()` logic
-4. Otherwise → all arguments are regular `TokenKind.ARGUMENT`
+2. Else if keyword name matches hardcoded lists → use current `_analyze_run_keyword()` logic
+3. Otherwise → all arguments are regular `TokenKind.ARGUMENT`
 
 #### Impact on KeywordDoc
 
@@ -2636,8 +2630,6 @@ The dispatcher in `run_keyword.py` checks the layers in order:
 def get_keyword_argument_strategy(keyword_doc) -> Optional[KeywordArgumentStrategy]:
     if any(arg.is_keyword_name or arg.is_keyword_argument for arg in keyword_doc.arguments):
         return KeywordArgumentStrategy.TYPE_HINTS
-    if keyword_doc.is_registered_run_keyword:
-        return KeywordArgumentStrategy.REGISTERED
     if keyword_doc.is_any_run_keyword():
         return KeywordArgumentStrategy.HARDCODED
     return None
