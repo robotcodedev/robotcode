@@ -2,6 +2,827 @@
 
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [2.9.0](https://github.com/robotcodedev/robotcode/compare/v2.8.0..v2.9.0) - 2026-12-13
+
+### <!-- 0 -->Features
+
+#### Analyze
+
+- Check Markdown suites with analyze code ([4de6bbe](https://github.com/robotcodedev/robotcode/commit/4de6bbe80ba37b91067c7dc604fd06f383736b6d))
+
+  `robotcode analyze code` checks the Markdown suites Robot Framework runs,
+  such as `.robot.md` files, like `.robot` files and leaves other Markdown
+  files alone.
+
+
+#### Language Server
+
+- Don't open the completion list when indenting a line ([258d9eb](https://github.com/robotcodedev/robotcode/commit/258d9eba5ecd5c8ccbe673ecae3a403ddc27b987))
+
+  Indenting a line in a test or keyword no longer opens the completion list, so
+  the next Tab inserts more spaces instead of FOR. Two or more spaces or a tab
+  after a keyword, a setting or an assignment still open it, for example with the
+  named arguments after Log. The settings robotcode.completion.suggestOnIndentation
+  and robotcode.completion.suggestOnSeparator change both, also on the Editing
+  page in PyCharm.
+
+- Serve IDE clients that run the server in WSL ([cb27b3f](https://github.com/robotcodedev/robotcode/commit/cb27b3f87a50d0334a43543b1abad6cfa385b622))
+
+  The language server and test discovery can now translate file locations
+  between an IDE on Windows and a WSL distribution, and in TCP mode the server
+  can serve one client and end with its connection; only the PyCharm plugin
+  uses these internal options. In stdio mode the server now keeps its standard
+  output for the protocol, so a library that prints while it loads can no
+  longer break the connection, and it ends when its standard input closes.
+
+- Edit Markdown suites like Robot Framework files ([a5264d2](https://github.com/robotcodedev/robotcode/commit/a5264d2ea2c4a076cea94ebbca9cb7969f6c2681))
+
+  Inside the robot code blocks of a Markdown suite, the editor offers what
+  it offers in a `.robot` file, such as diagnostics, hover, completion, go
+  to definition, references and symbols, and Robocop's checks and
+  formatting with Robocop 9.2 or newer. Prose and fences stay as they are,
+  and code that a code action adds goes into a code block.
+
+
+#### PyCharm
+
+- Offer Set Value for the variables of every frame and scope ([cd73362](https://github.com/robotcodedev/robotcode/commit/cd73362cc360e823b9c7b51eb5df6fb76191bdbe))
+
+  Set Value was only offered for the local variables of the innermost frame,
+  because the debugger changed every variable in the innermost scope. Now that
+  it changes a variable in the scope it is shown under, PyCharm offers Set Value
+  for the local variables of every frame and for the variables of the Test,
+  Suite and Global groups. Items of lists and dictionaries still can't be set.
+
+- Run and debug tests with WSL interpreters ([26d51a5](https://github.com/robotcodedev/robotcode/commit/26d51a5700e884af7c30ced87a168be266f5565b))
+
+  Robot Framework runs and debug sessions now work with WSL interpreters, both
+  an interpreter added "On WSL" and, from PyCharm 2026.3 on, a WSL Python added
+  as a local interpreter, for projects inside WSL and on Windows drives.
+  Breakpoints, stepping, "Attach Python", the results tree, the gutter states and
+  the output files all refer to the project's files as PyCharm shows them.
+
+- Support WSL interpreters for editor features and test discovery ([8330c56](https://github.com/robotcodedev/robotcode/commit/8330c56af40ce1b8d798a572310ad61e9653d745))
+
+  With a WSL interpreter, the language server and test discovery of a module
+  now run inside the interpreter's distribution, so completion, diagnostics,
+  navigation, rename, quick fixes and run markers work in projects inside WSL
+  and on Windows drives. RobotCode copies its bundled tools into the
+  distribution once per version. The new Mode setting on the Language Server
+  page chooses how PyCharm connects to the server. Robot Framework runs still
+  need a local interpreter.
+
+- Make each module a Robot Framework project of its own ([18be266](https://github.com/robotcodedev/robotcode/commit/18be26618ca8b1ec1ab2a16d109eb7e22f3dd758))
+
+  In a PyCharm project with several modules, each module now gets its own
+  RobotCode language server, test discovery and configuration profile
+  selection. They run with the module's Python interpreter in the module's
+  folder, so that its robot.toml and roots apply, as each workspace folder
+  does in VS Code. Runs from the gutter and the context menus run in the
+  module of what they run, and Robot files outside every module are served
+  as in VS Code. The "Module for RobotCode" setting and its notification
+  are gone. Needs LSP4IJ 0.30.
+
+- Debug the Python code of libraries with "Attach Python" ([cb3354c](https://github.com/robotcodedev/robotcode/commit/cb3354cf9faa195d2b74c196f38f33698689ac46))
+
+  A Debug run of a Robot Framework run configuration can now also stop at Python
+  breakpoints in the code of libraries and keywords. The new option "Attach
+  Python", off by default, on the Debug settings page or per run configuration,
+  starts the run under PyCharm's own Python debugger in either debugger mode,
+  with nothing to install, and shows its Python session in a tab "Python <name>"
+  beside the Robot Framework session; Stop and Rerun in either tab act on the
+  whole run.
+
+- Show a keyword's usages on Ctrl+click on its definition ([6b29872](https://github.com/robotcodedev/robotcode/commit/6b298725de829e1843ef24ca507799b1e02f0f3d))
+
+  In PyCharm, Ctrl+click and Navigate | Declaration or Usages on the name
+  of a keyword definition now list the keyword's usages, as Show Usages
+  does, instead of "Cannot find declaration to go to". Ctrl+hover on the
+  name shows the keyword's documentation, as on a call (#677).
+
+
+#### REPL
+
+- Set a variable in the test, suite or global scope with .set ([9cc6c7c](https://github.com/robotcodedev/robotcode/commit/9cc6c7c9d30f03b6a772e96a3f5299a5e22f9fa3))
+
+  At a stop of robotcode robot-debug, `.set --test`, `--suite` and `--global`
+  change a variable as Set Test Variable, Set Suite Variable and Set Global
+  Variable would, so the keywords and tests that follow see the new value,
+  but no keyword runs: nothing is logged and the test's status stays as it is.
+  `.set` reads its value like an argument of Set Variable: `.set ${n} ${7}`
+  sets the number 7 and `.set ${x} ${items}` the list, and list and
+  dictionary variables can be set now.
+
+- Move the folder of the sessions with ROBOTCODE_SESSIONS_DIR ([eebbce6](https://github.com/robotcodedev/robotcode/commit/eebbce682e841b3b46eaf405e66a78b2fec08151))
+
+  The environment variable ROBOTCODE_SESSIONS_DIR sets the folder where the
+  robotcode session commands keep their sessions, for example on another drive or
+  when the default folder can't be used. Only commands with the same value see
+  the sessions in it.
+
+- Mark deprecated keywords in the JSON output of robotcode doc ([7b901c3](https://github.com/robotcodedev/robotcode/commit/7b901c34ef1912d98b8078e28d3b049a190070ce))
+
+  With `--format json`, `robotcode doc lib`, `doc keywords` and `doc keyword`
+  give a deprecated keyword `"deprecated": true`, so tools and agents can
+  leave such keywords out or explain a deprecation hint without reading the
+  documentation text.
+
+- Show the value of a variable typed on its own ([683f754](https://github.com/robotcodedev/robotcode/commit/683f754d3214b0755f23e82c5cdaad61ae27131a))
+
+  Typing `${x}` at the `robotcode repl` prompt failed with `Keyword name cannot be empty.` and marked the session as failed. Now a variable alone, also with item access, nested or as inline Python like `${{len($items)}}`, shows its value as `=> <value>`, at the `>>>` and `(rdb)` prompts and through `robotcode session send`. It is no keyword call, so the output files, `${_}` and `.save` don't see it, and Ctrl-C stops an expression that runs too long.
+
+- Drive the REPL and robot-debug from separate commands with robotcode session ([4987b86](https://github.com/robotcodedev/robotcode/commit/4987b86ddd1e600baee74eb3288de437d40c9adf))
+
+  `robotcode session start repl` and `robotcode session start debug` run the REPL or a debug run in the background and print the ID of the session. `robotcode session send` gives it one input after the other and prints its output with an exit code that says how the input went; `wait`, `interrupt`, `list` and `stop` take care of the rest. When the REPL exits or the run ends, the session stays open, as a debugger does: `status` tells it, `result` prints the exit code of the REPL or the run, and `restart` starts it again in a new process, with the breakpoints as they are. So an AI agent whose tools can't type into a running program can work at the prompt turn by turn, on Linux, macOS and Windows. The output of a session stays in its memory, and where a sandbox doesn't let sessions run, `session start` says why.
+
+- Show the result of each statement and the prompt for AI agents ([3842b1f](https://github.com/robotcodedev/robotcode/commit/3842b1f482ea7c14f42b8787dd93567d2ab3bc54))
+
+  `robotcode repl` now prints what a statement returned as `=> <value>`, as the debugger's `(rdb)` prompt does; at both prompts `None` and assignments show no such line. In the session of an AI agent the REPL also shows its `>>>` prompt on piped input, so the agent sees when a statement has ended; `--show-prompt` and `--no-show-prompt` switch it for piped input in any session.
+
+
+#### Robot
+
+- Evaluate Python in variables only where it is allowed ([164e99e](https://github.com/robotcodedev/robotcode/commit/164e99e8514e39d0b382c195b69aeec5d0a3d3c5))
+
+  The analysis no longer runs inline Python (`${{ … }}`) or the extended
+  variable syntax (`${var.attr}`) when it resolves variables, for example in
+  import paths or for the hover, so opening a project no longer runs code from
+  its variable tables. Allow it for a project with `python-evaluation = "allow"`
+  in `[tool.robotcode-analyze.capabilities]` or in the editor settings, or per
+  line with `# robotcode: allow[python-evaluation]`; an import that needs it gets
+  the warning `VariableNeedsPythonEvaluation`. Running tests, the REPL, the
+  debugger and `robotcode doc` evaluate as before.
+
+- Give failed imports their own diagnostic codes ([a8593e0](https://github.com/robotcodedev/robotcode/commit/a8593e029a4dac2f17f5cece0c8038944e9da434))
+
+  A failed `Library`, `Resource` or `Variables` import was reported as
+  `DataError`, like a wrong number of keyword arguments. It now gets
+  `LibraryNotFound`, `ResourceNotFound` or `VariablesNotFound` when its file,
+  module or class can't be found, and `LibraryImportFailed`,
+  `ResourceImportFailed` or `VariablesImportFailed` for other failures.
+
+- Read Markdown suites like Robot Framework ([8f4a660](https://github.com/robotcodedev/robotcode/commit/8f4a660ebca82040ef3631d38677d43f204f2f3c))
+
+  With Robot Framework 7.5.1 or newer, RobotCode reads the Markdown files
+  Robot Framework runs, `.robot.md` files by default and those that
+  `extensions` or `parse-include` add, from their robot code blocks and at
+  the lines of the file. An imported Markdown resource now gives the
+  keywords of its code blocks instead of its prose (#651).
+
+
+#### RobotCode
+
+- Write errors that stop a command as [ ERROR ] ([c2add74](https://github.com/robotcodedev/robotcode/commit/c2add74cdf9ca82b90f37e28e5c3d819b27d2eb0))
+
+  An error that stops a command, such as a mistyped profile or option, now looks like the errors robotcode reports and
+  goes on after: `[ ERROR ] No profile matches 'typo'.`, with ERROR in red on a terminal, instead of `Error: …`. Debug
+  sessions show it the same way, and the exit codes stay.
+
+
+#### Runner
+
+- List the document formats in discover info ([eb9e605](https://github.com/robotcodedev/robotcode/commit/eb9e605e6b08f0da866fd332efae51b986950729))
+
+  `robotcode discover info` shows the document formats Robot Framework
+  parses with the selected profiles and their extensions, such as
+  `markdown` with `robot.md`, so that editors know which Markdown files the
+  language server serves.
+
+- Add results compare to put runs side by side ([7271b80](https://github.com/robotcodedev/robotcode/commit/7271b803f36dfe3bcc3e047445a3c1dcaba1c579))
+
+  `robotcode results compare` takes two or more result files and shows them
+  next to each other, from the counts of every run to which tests are flaky,
+  since when a test fails, which failure hits many tests, what got slower, and
+  the errors, warnings and environment of each run. Runs can be named with
+  `NAME=PATH` and grouped by a metadata value such as the platform.
+
+- Let results diff fail a build with --exit-code ([14c6b19](https://github.com/robotcodedev/robotcode/commit/14c6b1987946ea3a268afa16eee8fda46aa3ed5f))
+
+  With `--exit-code`, `robotcode results diff` exits with a code that tells which
+  categories have entries: 1 new failures, 2 new passes, 4 status changes, 8 added
+  and 16 removed tests, added up. `--only` and the filters decide what counts, so
+  `--only new-failures --exit-code` is a regression gate without `jq`, and
+  `--exit-code-mask` keeps categories in the output but out of the code. Without
+  the option `diff` still exits 0.
+
+- Exit with 128 for every error of a results command ([514bd36](https://github.com/robotcodedev/robotcode/commit/514bd361955968293ce86eb8489c88485db973dc))
+
+  Every `robotcode results` command now ends with exit code 128 when an error
+  stops it: a missing or unreadable result file, an invalid option value, an
+  invalid `robot.toml` or a crash. So a script can tell an error apart from what
+  the command found (#685).
+
+
+#### VS Code
+
+- Follow Markdown suites in the Test Explorer ([ebceddd](https://github.com/robotcodedev/robotcode/commit/ebcedddb558890d2a970442cc2963f34b13e7a6c))
+
+  Tests written in a code block of a Markdown suite such as tests/shop.robot.md
+  now appear in the Test Explorer while you type, with their run buttons in the
+  editor, and new or copied Markdown suites show up without Refresh Tests. A
+  folder whose only suites are .robot.md files is now a Robot Framework project
+  when its Robot Framework reads them, from 7.5.1 on.
+
+- Support Markdown suites ([4f21560](https://github.com/robotcodedev/robotcode/commit/4f21560f2700d5731b73a78f53ccdc73bf8c0b5e))
+
+  VS Code hands the Markdown suites of a folder to RobotCode, so its editor
+  features work in their code blocks while the files stay Markdown
+  documents with their preview. Breakpoints can be set in the code blocks
+  of a Markdown suite, and debugging stops there.
+
+- Require VS Code 1.131 ([f91dbf6](https://github.com/robotcodedev/robotcode/commit/f91dbf6f51cb82596dcffc1c501df069924a5112))
+
+  The VS Code extension now needs VS Code 1.131 or newer, the first version that reads the bundled agent plugin through its Agent Plugins manifest. Older VS Code versions keep the newest RobotCode release they can install.
+
+
+#### Branding
+
+- Refresh the RobotCode logo ([8a23452](https://github.com/robotcodedev/robotcode/commit/8a234525239904f8c0284d83fcf9e24ccce05bd7))
+
+  Adopt the tilted astronaut mark across the site and editor packages.
+  Generate the browser and marketplace artwork and the VS Code status
+  glyph from the tracked SVG sources.
+
+
+
+### <!-- 1 -->Bug Fixes
+
+#### CLI
+
+- Write the help and messages of robotcode and analyze in ASCII ([12a719b](https://github.com/robotcodedev/robotcode/commit/12a719b36b66e5dc365f04e2abda169bcfa5fc34))
+
+  The help of every command, the messages of `config` and `profiles`, and the
+  output of `analyze cache` are plain ASCII now, so they work on any console
+  or pipe, also on Windows. Names, messages and documentation from a project
+  keep their characters; `PYTHONUTF8=1` gives UTF-8 output for them.
+
+
+#### Debugger
+
+- Don't stop at an IF inside a branch that doesn't run ([35412f3](https://github.com/robotcodedev/robotcode/commit/35412f3bdbc065c01a193f81e1ce63e0de394039))
+
+  When the condition of an IF was false, Step Over stopped at an IF nested in
+  its branch, and a breakpoint on such an IF stopped too, although nothing in
+  the branch runs. Now the debugger passes over it and goes on to the ELSE; an
+  IF whose condition is false is still a stop. Thanks to rawsun007 for tracking
+  down the cause.
+
+- Change a variable in the scope it is shown under ([f67d6f3](https://github.com/robotcodedev/robotcode/commit/f67d6f354b53f35aa13b10a44d1a9b5e84839770))
+
+  Set Value in the Variables view changed every variable in the innermost
+  scope at the stop, so a variable under Test, Suite or Global, or under an
+  outer frame, kept its old value. Now it changes in the scope it is shown
+  under; under Test, Suite and Global the way Set Test Variable, Set Suite
+  Variable and Set Global Variable do. Set Value on a watch expression that
+  is a whole variable works now too, a value that is one variable gives that
+  variable's value as in the Debug Console, and Set Value on an item of a
+  list or dictionary says that items can't be set.
+
+- Write the error for exhausted IDs in English ([225834f](https://github.com/robotcodedev/robotcode/commit/225834f12e5c6fdc23cc2ba386c9ce7c654d5afa))
+- Read a variable only if the whole expression is one ([704bb76](https://github.com/robotcodedev/robotcode/commit/704bb7633a958076f2680465217ecd9d5c9c85a6))
+
+  In the Debug Console, `${user} logs in to ${page}` returned the text instead of running the keyword, and `${{1  +  1}}` failed. A watch `${n} + ${n}` showed `2 + 2` instead of calculating, and at the `(rdb)` prompt `.print ${${inner}}` and `.print ${{"a" + "b"}}` failed with a `NameError`. Now these all work, the same way in both debuggers. A watch that joins two variables, like `${x}${x}`, now counts as an expression too. (#684)
+
+
+#### Language Server
+
+- Start the documentation server without looking up its host name ([e4f14d0](https://github.com/robotcodedev/robotcode/commit/e4f14d0b7d86dc2f6cceb6945de5dfb04a59ba69))
+
+  On systems where the reverse lookup of 127.0.0.1 is slow, the documentation
+  server took that long to start, and the documentation links failed with
+  "Documentation server not started" in the meantime.
+
+- Say why the documentation server didn't start ([8131313](https://github.com/robotcodedev/robotcode/commit/8131313fa80b2d997b17623151a9169aea5056fb))
+
+  The error "Documentation server not started" now names the reason, the error
+  that stopped the start or that the start is still going on, and when the start
+  failed, documentation requests no longer wait ten seconds for it.
+
+- Give each documentation server a port of its own ([b3cd7ce](https://github.com/robotcodedev/robotcode/commit/b3cd7ce13aae15e6d75e7fc4f4aa95dca252cf76))
+
+  When several language servers start at the same time, for example when the
+  editor restores several windows, each documentation server now gets a port of
+  its own. Before, one of them could fail to start, and its documentation links
+  then pointed to the server of another window, which refused them.
+
+- Answer documentation requests only from the editor ([c843e49](https://github.com/robotcodedev/robotcode/commit/c843e49b14fdaf0524ae6dc4cb290418f06370ea))
+
+  The documentation server of the language server now answers only the
+  links that RobotCode hands out, for documentation pages and for log and
+  report files. Requests from other programs or web pages to its port are
+  refused, so they can no longer load a library or read workspace files.
+  The Markdown documentation page, which no editor opened, is gone.
+
+
+#### PyCharm
+
+- Open the interpreter settings in IntelliJ IDEA too ([e6ad0f9](https://github.com/robotcodedev/robotcode/commit/e6ad0f9bb7f757c65076d461627188b89d965796))
+
+  In IntelliJ IDEA, Configure Python Interpreter... failed with an error instead of opening the settings, as IntelliJ IDEA has no Python Interpreter page. It now opens the module's dependencies in Project Structure, where its SDK is chosen.
+
+- Give a local run the roots of its module as IDE paths ([8644b48](https://github.com/robotcodedev/robotcode/commit/8644b487fd7542f42c4b77650f48fe5af0d65e57))
+
+  A run with a local interpreter in a module whose interpreter is a WSL
+  interpreter got the content and source roots of the Python path as paths
+  inside the distribution, so libraries in those roots were not found. It
+  gets them as the IDE shows them again.
+
+- Make "Attach Python" work in PyCharm 2026.3 ([ea0f4b8](https://github.com/robotcodedev/robotcode/commit/ea0f4b837417355080502b76523c94b9c6360f85))
+
+  A Debug run with "Attach Python" now also starts in PyCharm 2026.3, whose
+  Python debug runner starts runs differently, with both sessions, Stop and
+  Rerun as in PyCharm 2026.1 and 2026.2.
+
+- End a debug session with the Terminal tab in front ([0d6b972](https://github.com/robotcodedev/robotcode/commit/0d6b972ec1bbd4d171b94a96791b56e1e8343df1))
+
+  A debug session in PyCharm now ends with the Terminal tab in front, as a
+  run does, instead of the Debug Console. An error that stops the session
+  before Robot Framework runs, such as a selected profile that robot.toml
+  does not define, is then in view.
+
+
+#### REPL
+
+- Document __init__.robot.md as the suite of its folder in doc lib ([1421847](https://github.com/robotcodedev/robotcode/commit/142184702f0fbfbdd72bfa5256e8d7d53555ebe5))
+
+  `robotcode doc lib my_suite/__init__.robot.md` documented the file as a
+  resource named `__init__.robot` and reported its `Suite Setup` as an error. It
+  now documents it as the suite of its folder, like `__init__.robot`. A file is
+  an initialization file only with an extension the configuration registers, so
+  `__init__.md` needs `md` in `extensions`.
+
+- End the REPL server on SIGTERM also when another thread receives it ([d2c75cd](https://github.com/robotcodedev/robotcode/commit/d2c75cd26b23d9c69fb1e6273c0d17aa6158ea59))
+
+  A REPL server that waited for the next cell could ignore SIGTERM and keep
+  running, when the signal reached one of its other threads. It now ends as it
+  should.
+
+- End the session when session start is aborted while the session starts ([be8e0c8](https://github.com/robotcodedev/robotcode/commit/be8e0c871a534fb4e9df405d28088cf123fb780c))
+
+  A Ctrl-C, SIGTERM or SIGHUP that reached `robotcode session start` right after it had started the session could leave the session running, or the signal got lost and `session start` went on waiting for the session to be ready.
+
+- Start sessions under a wrapper ([9441ec2](https://github.com/robotcodedev/robotcode/commit/9441ec23cf5c30efbdfead342dd2ab97111d1877))
+
+  `robotcode session start repl` and `session start debug` failed when the
+  selected profiles set a `wrapper`, on Windows with every wrapper. They
+  now start under any wrapper. A start that fails or is aborted, for
+  example with Ctrl-C, no longer leaves the session or the processes of
+  the wrapper running in the background.
+
+- Write the REPL's text and robotcode doc in ASCII ([9189e01](https://github.com/robotcodedev/robotcode/commit/9189e0153c519b0680af14f02e599e7a7f3d520a))
+
+  The help texts, messages and `.help` of `robotcode repl` and `robot-debug`
+  no longer use dashes, arrows or ellipses outside ASCII. `robotcode doc`
+  writes signatures as Libdoc does, `table, /, column, *names`, instead of
+  marking arguments with symbols; the hovers in the editors keep theirs (#683).
+
+- Stop at a line breakpoint given with a root but no drive on Windows ([ab061f4](https://github.com/robotcodedev/robotcode/commit/ab061f4846d8a1fd957eebda05b00459fa79f613))
+
+  `--break \tests\login.robot:42` names one file on the current drive, but it was
+  compared with the end of the path and never stopped.
+
+- Leave a result that can be read after .abort ([dd29519](https://github.com/robotcodedev/robotcode/commit/dd295192d85d66033e7401d518c6462f20a6f6c3))
+
+  `.abort`, `session stop`, `session restart` and the idle timeout left an
+  `output.xml` that `robotcode results` couldn't read. A debug run now ends as on
+  SIGTERM: the current test fails, the remaining tests don't run, teardowns run and
+  the output files are written. The exit code stays 253, and `--skipteardownonexit`
+  skips the teardowns.
+
+- Exit with 1 from session send when a dot command fails ([8982bda](https://github.com/robotcodedev/robotcode/commit/8982bda643087d6f651ea9552b6a0a4e218b4715))
+
+  `.foo`, `.print ${nope}` or `.doc` without a target looked like a success to a
+  script or an agent, because `robotcode session send` exited with 0. It now exits
+  with 1 when a dot command can't do what was asked, and the session goes on.
+
+- Stop at a line breakpoint given by file name and warn about one never reached ([b2c7502](https://github.com/robotcodedev/robotcode/commit/b2c75026238c4ffafc0674b79837bd4dd68272eb))
+
+  `--break login.robot:42` now stops in `tests/login.robot`, as the docs have
+  always shown: the end of the path is enough, as in gdb, and `.breakpoints` lists
+  a breakpoint as it was given. A breakpoint that no keyword reached, with a
+  mistyped path or on the line of a test's name, no longer looks like a run that
+  simply went through: a warning at the end of the run names it.
+
+- Say why a session can't start when it can't write its file ([aef19d3](https://github.com/robotcodedev/robotcode/commit/aef19d34b51908d127013eb0ef39eec0bcbdb795))
+
+  In the sandbox of an agent on Windows, `robotcode session start` now says that it can't create the files of the session and exits with 252, instead of showing a traceback.
+
+- Wait with the signal of a session until Robot Framework handles it ([80cf5f7](https://github.com/robotcodedev/robotcode/commit/80cf5f7cafa75127b68a0fa21af03f851dbe2bf8))
+
+  A `robotcode session stop` or `interrupt` that reaches a session while it restarts now waits until the new process can handle it, and then ends or interrupts the run as usual. Before, it ended the new process at once and the command failed.
+
+- Let a session command follow a restart that ends its connection ([f52da1b](https://github.com/robotcodedev/robotcode/commit/f52da1b4e8e1dfb88af521e7f7926c4b1ef9a917))
+
+  A `robotcode session` command that reaches the old process of a restart just as it ends now goes on to the new process, and says that no session is open when there is none. Before, it failed with `doesn't answer:` and no reason.
+
+- Let a session on macOS take the connections of its commands ([814d809](https://github.com/robotcodedev/robotcode/commit/814d809a3adf554293cab1c77eb32b1ad456e70c))
+
+  On macOS, a `robotcode session` command could fail with `Connection refused` right after `session start`, or find no session at all: the channel of a session kept only one connection waiting, while each command connects twice, and macOS refuses a connection to a full queue. The channel now keeps up to 16 connections waiting.
+
+- End the documentation of .kw and .doc without empty lines ([aa9388f](https://github.com/robotcodedev/robotcode/commit/aa9388f3ac16d1e2b087eeb4c1dc2ac206e62e1f))
+
+  With the plain backend, as for AI agents or with `--plain`, the documentation that `.kw` and `.doc` print ended with up to two empty lines.
+
+- Report a failure at a debugger stop once ([2fc88dc](https://github.com/robotcodedev/robotcode/commit/2fc88dc0693123833973308a466860c1d57b336f))
+
+  A keyword that fails at the `(rdb)` prompt printed its failure twice, as Robot Framework's `[ FAIL ]` message and once more as a `! …` line; `Pass Execution` there did the same. The prompt now leaves it at Robot Framework's message, as the `>>>` prompt does.
+
+- Start robotcode when only the replserver extra is installed ([c9255a3](https://github.com/robotcodedev/robotcode/commit/c9255a36131ae4e4ea058a55948f9e8043f9119a))
+
+  With `robotcode[replserver]` or `robotcode-repl-server` installed
+  without `robotcode-repl`, every robotcode command failed, even
+  `robotcode --version`, with "No module named 'robotcode.repl'". The
+  REPL server package now installs `robotcode-repl` with it.
+
+
+#### Robot
+
+- Report only real keyword names in the arguments of other keywords ([6dfbf65](https://github.com/robotcodedev/robotcode/commit/6dfbf654e639d1fbf1724973b12cc01aec2f01b8))
+
+  With the semantic model switched on, arguments of keywords such as Log Many, Comment, Create Dictionary or Import Library were reported as keywords that do not exist. Now only the BuiltIn Run Keyword variants and, from Robot Framework 7.4 on, arguments typed as KeywordName are taken as keyword names. Calls like `Import Library    MyLib    name=Bob` no longer report "got multiple values for argument", with or without the semantic model.
+
+- Analyse __init__.robot.md as the initialization file of its folder ([46ec053](https://github.com/robotcodedev/robotcode/commit/46ec0535ea19e9c911c87b6f282dcd494257e86a))
+
+  A Markdown file named `__init__.` followed by an active extension, such as
+  `__init__.robot.md`, is now analysed as the initialization file of its folder,
+  as the Robot Framework User Guide names them, also outside the `parse-include`
+  patterns. Before, `__init__.robot.md` was analysed as a suite file. Robot
+  Framework itself still ignores the file because of a bug.
+
+- Fail the import of a resource file that Robot Framework refuses ([89738b7](https://github.com/robotcodedev/robotcode/commit/89738b745f5b6e74ad223679009e5b71d2fdd9a5))
+
+  A resource file with a Test Cases or Tasks section, and from Robot Framework
+  6.1 on one with an unrecognised section header, is now reported at its import
+  with ResourceImportFailed and Robot Framework's message. Its keywords are no
+  longer found, so a call that passed in the editor but failed in the run is
+  reported there too.
+
+- Load a variable file that failed again in the next session ([039ee37](https://github.com/robotcodedev/robotcode/commit/039ee37f6a2c7fed916f763a745ad011a4c22359))
+
+  A variable file that failed to load, for example because a module it
+  imports or a file its `get_variables` reads was still missing, kept its
+  error in every later session until the cache was deleted. It is now
+  loaded again, as a library already was, and such a failure no longer
+  makes other suites that import the same file miss the analysis cache.
+
+- Show the reason of a deprecated keyword as Robot Framework does ([481bb47](https://github.com/robotcodedev/robotcode/commit/481bb47bc07e1cf57600325943a32ccf30045115))
+
+  The hint on a call of a deprecated keyword showed a wrong or no reason for
+  most libraries, for example `is deprecated: !!.` for AppiumLibrary's
+  `*DEPRECATED!!* Use ...`. It now shows the reason Robot Framework warns
+  with at run time, in the editor and in `robotcode analyze code`. BuiltIn's
+  deprecated keywords keep their reason.
+
+- Keep plain text in Robot-format documentation as written ([b00d267](https://github.com/robotcodedev/robotcode/commit/b00d267a7fbb3187de7ca728ead8011b3f196af0))
+
+  Documentation written in Robot Framework's format now shows the same
+  characters as in Libdoc. `\\d+` no longer becomes `\d+`, `*HTML*Test` keeps
+  its stars, `__init__` its underscores, and `<b>` in a heading or in the name
+  of a keyword or test stays visible. Markdown syntax and numbered paragraphs
+  in such documentation stay text too, as in Libdoc.
+
+- Keep code in Robot-format documentation as written ([a1a9073](https://github.com/robotcodedev/robotcode/commit/a1a9073c0e3defd1aaabd0f88d7bc91be404e884))
+
+  Code in documentation written in Robot Framework's format can now be copied
+  and pasted without rework. A code span shows `vscode/<n>` instead of
+  `vscode/\<n>`, and code blocks no longer keep the backticks around keyword
+  names. A link in code becomes its text, since Markdown code can't hold a link.
+
+- Find a library class whose name differs from its module ([598239d](https://github.com/robotcodedev/robotcode/commit/598239d4a35cd7faf605b0e34271a4a45609abe2))
+
+  Since Robot Framework 7.2 a library module may hold its library class
+  under another name when it is the only class marked with @library or
+  ROBOT_AUTO_KEYWORDS. RobotCode now loads that class as robot does, so its
+  keywords are no longer reported as missing (#678). A failed library
+  import now reads "Importing library 'X' failed", as in robot's message.
+
+- Render documentation links and images whose target contains a space ([e5c66d7](https://github.com/robotcodedev/robotcode/commit/e5c66d7b8ddecfc826fe1aa599aa52fefad67d69))
+
+  A link or an image in Robot Framework documentation whose target contains a
+  space, such as `[images/doc/my image.png|Title]`, showed up as raw Markdown
+  text in hovers and in the Documentation Viewer instead of a link or an image.
+
+
+#### RobotCode
+
+- Find a setting by its exact name in config info ([dcd2c48](https://github.com/robotcodedev/robotcode/commit/dcd2c481cd86cadc763c1686abcd23df96c0b9fe))
+
+  `robotcode config info desc "[profile].precedence"` printed nothing, because the
+  brackets were read as a pattern. Exact names now work, and patterns as before.
+
+
+#### Runner
+
+- Show all lines of a test's message in results ([2b01395](https://github.com/robotcodedev/robotcode/commit/2b01395928f6025413ca787f2d67f3ff1af0694f))
+
+  `robotcode results show`, `summary --failed` and `diff` showed only the
+  first line of a test's message, also with `--message-chars 0`. They now
+  show as many whole lines as fit into `--message-chars`, with a count of
+  the lines left out; `results summary` takes `--message-chars` too, and
+  `results compare` shows the lines in one cell.
+
+- Write the output of results and discover in ASCII ([51b9b9b](https://github.com/robotcodedev/robotcode/commit/51b9b9bba0bfc9f1c0e3d8ea4252a8b4c3b8586e))
+
+  On Windows, `robotcode results` stopped with exit code 128 and printed
+  nothing when its output went to a pipe or a file, because the status icons
+  and arrows don't exist in the code page Python writes there. The results and
+  discover commands now write their own text in ASCII: statuses as bold words,
+  `->`, `...` and `, `. `--format json` escapes every character outside ASCII,
+  and `--color` writes plain Markdown where the stream can't take Unicode
+  (#683).
+
+- Show the suites above a test in results log --suite-info ([989344d](https://github.com/robotcodedev/robotcode/commit/989344d994597d4c5942b1a5bbb23a03a10e8f8d))
+
+  The text output of `robotcode results log --suite-info` showed only the suite a
+  test lies in, so the documentation and metadata of the suites above it, such as
+  the top suite, were missing, although the JSON and `log.html` have them. Now the
+  suites above a test come first, each with a header of its own.
+
+- Correct the example in results --help ([48fce9e](https://github.com/robotcodedev/robotcode/commit/48fce9ec5b80279ad4f0e322f20d87176847da4b))
+- Report an expression in robot.toml that can't be evaluated ([82a3080](https://github.com/robotcodedev/robotcode/commit/82a3080cbc8f6b6ff9eeb5771cbe5a4d088db110))
+
+  A `{ expr }` that can't be evaluated ended a run with a Python traceback and exit
+  code 1. It is now reported as `[ ERROR ]` with the name of the setting, and
+  `robotcode robot` exits with 252, as for an invalid `robot.toml`.
+
+
+#### VS Code
+
+- Don't run in untrusted workspaces ([f6cf8c9](https://github.com/robotcodedev/robotcode/commit/f6cf8c9d37e05dc3479bd86024b585430bacc6f3))
+
+  RobotCode now declares that it does not support untrusted workspaces.
+  VS Code keeps it disabled in Restricted Mode, whatever the Python
+  extension declares, and starts it without a reload once the folder is
+  trusted. The Extensions view tells why: RobotCode runs code of the
+  workspace, such as its Python libraries and the expressions in
+  robot.toml.
+
+- Show the real error when the marketplace setting can't be written ([ae1774f](https://github.com/robotcodedev/robotcode/commit/ae1774fb17383ab8806d123d426ed949ddbcbb17))
+
+  *Add Chat Plugins Marketplace* and *Remove Chat Plugins Marketplace* said that
+  the setting needs GitHub Copilot Chat. VS Code provides
+  `chat.plugins.marketplaces` itself, so the message now shows the error.
+
+- Stay quiet in folders without Robot Framework ([9691d40](https://github.com/robotcodedev/robotcode/commit/9691d40e180a7a68a85f94ab94a15667877123d4))
+
+  In a workspace folder without Robot Framework, such as a TypeScript project in which a Markdown file or a debug
+  session activated RobotCode, RobotCode no longer shows its environment message, starts no Python processes and shows
+  nothing in the Testing view. A folder that becomes a Robot Framework project during the session, through a robot.toml,
+  a dependency in pyproject.toml or requirements.txt, or a first .robot file, gets its language server and tests without
+  a reload, and the update notification waits for such a folder.
+
+- Keep errors that end the REPL in its terminal ([21f1a9f](https://github.com/robotcodedev/robotcode/commit/21f1a9f4c29acaca08ceeaa417397ec1c96ebee9))
+
+  An error that ends the REPL, such as a selected configuration profile that the folder does not define, now stays in
+  the REPL's terminal until you press a key. Before, a notification came instead of the REPL, or VS Code closed the
+  terminal and only reported its exit code.
+
+
+
+### <!-- 2 -->Documentation
+
+#### Config
+
+- Describe expr and if as simple queries, not a sandbox ([a61a4b1](https://github.com/robotcodedev/robotcode/commit/a61a4b16a4fe0aa1a43b3f6e8f78bfe2a6caed60))
+
+  The descriptions of `expr` and `if` in robot.toml no longer promise a
+  security restriction: the available names keep these expressions simple,
+  and the configuration must come from a trusted source like the rest of
+  the project.
+
+
+#### PyCharm
+
+- Drop the note about WSL paths with a space ([8a1b9ce](https://github.com/robotcodedev/robotcode/commit/8a1b9ce3c32c29c08f7336cd60c2f4760aaa475e))
+
+  With LSP4IJ 0.30.3, a project inside WSL whose path contains a space gets its diagnostics.
+
+
+#### VS Code
+
+- Say that errors that end the REPL stay in its terminal ([2013cdc](https://github.com/robotcodedev/robotcode/commit/2013cdc7f5ecf5dc7fcbee8cb49aecdcd4f76460))
+
+#### Website
+
+- Add the v2.9.0 release notes ([5066919](https://github.com/robotcodedev/robotcode/commit/50669190920b55ce595774b5682f6c96122af27b))
+
+  Announce the Markdown suites, WSL interpreters and Python debugging of
+  libraries in PyCharm, run comparisons and background sessions on the command
+  line, the updated agent skill with its new tutorial, and the reorganized
+  guides.
+
+- Say that Robot Framework ignores `__init__.robot.md` ([8dbd40c](https://github.com/robotcodedev/robotcode/commit/8dbd40c1f301aaf12919818f124de074b569eab5))
+
+  The Markdown suites page said that Robot Framework reads `__init__.robot.md`
+  as a suite file. Because of a bug in Robot Framework, it skips the file
+  completely; the page now says so and links the issue.
+
+- Let the elves build a snowman in the winter season ([79896fe](https://github.com/robotcodedev/robotcode/commit/79896fe010e3cd78466a000702586dd1d47cb025))
+
+  Now and then three elves roll a snowman together in the snowdrift at the bottom of the window, give it coal eyes, a carrot nose, a scarf and a red cap, at New Year a top hat, and leave it standing until the growing snow covers it. Clicked, the snowman waves and says hello.
+
+- Add a winter season to the website ([43063c8](https://github.com/robotcodedev/robotcode/commit/43063c8155eb13ca3c3753a2c33063027c353b14))
+
+  From December 1 to January 6, robotcode.io dresses up for winter: snow falls and settles on the title, the buttons and in a drift that slowly snows in the window, fairy lights end on a fir branch with ornaments, and the home page shows RobotCode on Christmas posters, from December 27 on New Year posters. Santa flies by and robot elves hide presents with tips; at New Year they light fireworks, and on New Year's Eve a countdown runs to midnight. A Festive mode switch turns the decorations, the sound and the music off, and `?season=christmas` or `?season=newyear` shows the season at any time.
+
+- Record the debugging step of the tutorial again ([4e5ffc6](https://github.com/robotcodedev/robotcode/commit/4e5ffc671a54496bbb6efd3dd212cba2487ab0d9))
+
+  The page showed an agent that ran a flaky test again with
+  `session restart`, which no longer exists. It now shows a new run of
+  the same prompts.
+
+- Explain completion while typing in Markdown suites ([a8f5e07](https://github.com/robotcodedev/robotcode/commit/a8f5e07cee53a9053263afc3759881ea367e6e25))
+- Add a page on Markdown suites ([4de46a2](https://github.com/robotcodedev/robotcode/commit/4de46a204de7a11c8b37b76b1cc453003f371383))
+
+  Which Markdown files are suites, how imported Markdown resources are
+  read, what the editor offers in the code blocks, and the limits.
+
+- Say which agents need robotcode session ([2b5b89b](https://github.com/robotcodedev/robotcode/commit/2b5b89b64ad1eef676fa68f49b750750e301e44e))
+
+  The sessions page no longer says that no agent can type into a running
+  program: sessions are for the agents whose tools can't, while others, such as
+  GitHub Copilot Chat in VS Code, can keep a REPL open in a terminal.
+
+- Name the Agent Plugins standard ([f9245ef](https://github.com/robotcodedev/robotcode/commit/f9245efabd92daac1f9f229988c5f3065d2931ce))
+
+  The home page and the AI agents guide say that other agents that support the
+  Agent Plugins standard can load the plugin too, instead of naming Open Plugins.
+
+- Correct the pages of the AI agents guide around the tutorial ([bc3cc84](https://github.com/robotcodedev/robotcode/commit/bc3cc84c47a0a3eaf9ef936f3aa2c01ed06e735f))
+
+  Setting Up, Briefing the Agent, How the Skill Works, Troubleshooting and the
+  overview no longer call the debugger the first tool for a failing test, name
+  the commands that really update the plugin, and say where `robotcode` runs in
+  VS Code and which agents work in PyCharm. Troubleshooting has a heading per
+  symptom, and the pages are worded like the tutorial.
+
+- Show the output samples in ASCII as robotcode writes them ([c230c6d](https://github.com/robotcodedev/robotcode/commit/c230c6d7e2a3438bb67375a5fc96aa049ae0284f))
+
+  The samples of `results`, `discover` and `analyze` show `...` where a value is
+  cut, and the JSON of `discover` writes characters outside ASCII as `\u`
+  escapes, which its schema rules now say as well.
+
+- Let the AI agents tutorial start from questions to the agent ([796da1e](https://github.com/robotcodedev/robotcode/commit/796da1eb7d3128a34ee4333eb5c2d5315dcf6c1d))
+
+  Each step of the tutorial now starts from what the reader wants to know and
+  shows short answers of real runs, with the `robotcode` commands the agent ran
+  linked to their documentation. The recorded sessions are gone.
+
+- Link the example project of the AI agents guide ([1a7e853](https://github.com/robotcodedev/robotcode/commit/1a7e85381e901a4ec1e56ef6f0c0df04d7562f26))
+
+  The tutorial's example project is now public in robotcodedev/webshop-ai-example.
+  The guide links to it and says how it differs from the recorded sessions.
+
+- Explain why an agent can pick the wrong skill ([8425fd8](https://github.com/robotcodedev/robotcode/commit/8425fd898b8bc1d30301b34105fcf4d364d96e82))
+
+  The list of skills an agent chooses from has a limited size. With several
+  skills, and sooner with a small context window, it overflows and a skill may
+  keep only its name. The Troubleshooting page now says what that looks like and
+  what helps.
+
+- Say that results log --suite-info shows the suites above a test ([9fcb44b](https://github.com/robotcodedev/robotcode/commit/9fcb44b285fcc1dc964bd1854531128ea4d3984f))
+
+  The guide on analyzing results describes the new output with an example, and the
+  CLI reference is regenerated.
+
+- Record the AI agents tutorial's sessions again with the corrected skill ([2eb5d33](https://github.com/robotcodedev/robotcode/commit/2eb5d332a76933103f3e79bd3e57c180e6c1212e))
+
+  The sessions now show the agent driving the REPL and the debugger with
+  `robotcode session`, and the steps explain what these sessions do. The example
+  `AGENTS.md` names the skill instead of a rule on how to run the tests.
+
+- Say what line breakpoints match and what .abort does now ([47f5ae5](https://github.com/robotcodedev/robotcode/commit/47f5ae524d06430096b7ed6f14c5c2a57088e9ee))
+
+  The guides on `robot-debug` and on sessions describe the new behaviour, the CLI
+  reference is regenerated, and the guide on AI agents uses `profiles show` for what
+  is in effect under a profile.
+
+- Turn the guide on AI agents into a group of pages ([7c64045](https://github.com/robotcodedev/robotcode/commit/7c6404564c3788a4d5516b99ddc7775af17fb9d9))
+
+  The single page on AI agents becomes a group: setting up, how the skill works,
+  working with the agent, with a page per task and its recorded session, the
+  briefing and troubleshooting. Pages that linked to the old page now link to the
+  section they mean. The recorded sessions get recorded again with the corrected
+  skill before the release.
+
+- Say where sessions work in a sandbox ([572283b](https://github.com/robotcodedev/robotcode/commit/572283ba868c79a676b5985d912351b3b5f0ebc4))
+
+  The guide on sessions now tells a sandbox around the whole agent from a sandbox for each command, and says what an agent does in the second.
+
+- Describe "Attach Python" in the PyCharm guide ([c683167](https://github.com/robotcodedev/robotcode/commit/c683167b3aa38cce6522c1cb2e924e41bc63c903))
+
+  The debugging page explains how to debug the Python code of libraries in a
+  second session of PyCharm's Python debugger, and the configuration, running and
+  comparison pages list the option.
+
+- Move Finding Robot Files into Project Configuration ([80949f7](https://github.com/robotcodedev/robotcode/commit/80949f7f5763879f66407343881d801e998f04c5))
+
+  The guide on which files RobotCode finds is now a page of the Project
+  Configuration group, after Files and Project Root, and its Quick start
+  describes the project root as that page does. The group Robot Framework
+  Tips is now called Tips & Tricks.
+
+- Group the guides by tool and topic ([81b22b8](https://github.com/robotcodedev/robotcode/commit/81b22b8aa0cb3c98710bf17bb234383fac9fb52e))
+
+  The Guides area now has a group per tool and topic: the command guides
+  and the wrapper guide moved to /guides/cli/ under an overview, the
+  Robot Framework tips to /guides/tips/ and the highlighting tip into the
+  VS Code group, and the robot.toml group and the .robotignore guide are
+  named by their subject. Getting Started has a page for the command
+  line. The old paths are not redirected.
+
+- Add a security.txt ([8f11e99](https://github.com/robotcodedev/robotcode/commit/8f11e9946cdf8c23d65de272a4e2ae594985b1d1))
+
+  robotcode.io/.well-known/security.txt names the contacts for security
+  reports from SECURITY.md. The Pages upload now includes hidden
+  directories, which it leaves out by default.
+
+- Add a robots.txt and keep the old sitemap.xml address ([4056212](https://github.com/robotcodedev/robotcode/commit/40562125c751ca89aea7ad47d0fdbd436622aad1))
+
+  The robots.txt tells search engines where the sitemap is. /sitemap.xml,
+  the sitemap address of the VitePress site, answers again and points to
+  the pages of the new sitemap.
+
+
+#### Contributing
+
+- Apply the AI policy to security reports ([df65998](https://github.com/robotcodedev/robotcode/commit/df6599865d080fd94646e15dcdbba5834a3ac3ca))
+
+  Security reports name the AI tools they used, are reproduced against the
+  latest release, and explain their score; the maintainers set the final
+  severity, and the fast track follows that assessment.
+
+
+
+### <!-- 3 -->Performance
+
+#### Analyze
+
+- Read only the selected files when analyze code gets paths ([c9f815e](https://github.com/robotcodedev/robotcode/commit/c9f815efb061db6fe592a787ce4da3ca8388a120))
+
+  A run of `robotcode analyze code` on some folders or with --filter no longer reads every file of the project first; on a large project such a run is about three times faster and needs a quarter of the memory. With --collect-unused, keywords and variables used only outside the given paths are no longer reported as unused.
+
+
+#### Robot
+
+- Keep the semantic model only for files open in the editor ([da33a42](https://github.com/robotcodedev/robotcode/commit/da33a42e1eb5274b3abb43dc3e4cff19169d28b0))
+
+  With the semantic model switched on, every file kept its model in memory and in the analysis cache, although only the editor features of open files read it. Now the analysis drops the model of other files and the cache stores none; a feature that needs the model of such a file gets it built on request. On a large project the first analysis is now about as fast as without the semantic model, restoring from the cache and the memory use are the same, and the cache is as small as without the model.
+
+- Keep the variables of the imports out of the cached semantic model ([4a00c8e](https://github.com/robotcodedev/robotcode/commit/4a00c8eddecba2aea5c8a077fb735eac4f6a678b))
+
+  With the semantic model switched on, the analysis cache stored the variables of all imports for every file, although they are rebuilt when the analysis is restored. On a project with many variables the cache shrinks from over 100 MB to a few MB, and the first analysis and the restart are nearly as fast as without the semantic model.
+
+- Resolve import names with variables against one store per file ([ddc8d45](https://github.com/robotcodedev/robotcode/commit/ddc8d4537f23c4b0e4ef552189bf299d06d001c9))
+
+  Projects with variables in their import paths, such as
+  `Resources/${CONFIGURATION}/…`, are analyzed about as fast as with the paths
+  written out: a generated project like the one in the issue took 7.5 minutes
+  before and 10 seconds now. Imports also see their variables as `robot` does: a
+  variable whose value fails is reported at every import that uses it, arguments
+  of a variable file that can't be replaced fail the import, and a list or object
+  from a variable file used in an import gets the warning VariableValueUnknown.
+
+
+
+### <!-- 4 -->Refactor
+
+#### PyCharm
+
+- Declare the keyword token types instead of passing them as function ([bd31f37](https://github.com/robotcodedev/robotcode/commit/bd31f37401bc70748a7214e81e2f13bb444554fc))
+
+  RobotCode declares keywordCall, keywordCallInner and keywordName to LSP4IJ with function as their super type, so Ctrl+hover and Ctrl+click work on keywords while RobotCode keeps its own colors.
+
+- Drop the pid workaround that LSP4IJ 0.30.3 no longer needs ([3731cfc](https://github.com/robotcodedev/robotcode/commit/3731cfcc608a7ca6a2f0a072000bd8d1ef4a966e))
+
+  LSP4IJ starts a language server that the IDE's WSL agent runs itself now, so RobotCode no longer hides the agent's missing process id.
+
+
+#### REPL
+
+- Remove session restart ([86c3d79](https://github.com/robotcodedev/robotcode/commit/86c3d7969379aee356afac804f58928add8c3d72))
+
+  A session lives in one process from `session start` to its end. To run
+  a REPL or a debug run again, end the session with `session stop` and
+  start a new one with the same options.
+
+- Use proper types in the session code ([f8575ef](https://github.com/robotcodedev/robotcode/commit/f8575ef4ae158a0730b61b5bd8f61495329df6fb))
+
+  The channel of a session, the file of a restart and the breakpoint state pass dataclasses and enums instead of dictionaries with string keys and text, so that mypy checks them. A command now also follows a session that restarts twice while it waits for its answer, a case the types brought up.
+
+
+#### Robot
+
+- Name the language ids in one module ([18d2f71](https://github.com/robotcodedev/robotcode/commit/18d2f71af80c10ac7549972d79a426bb1f61d18e))
+
+  Robot Framework's language definition existed twice, in the language
+  server and in `robotcode analyze code`, and the handlers named the id
+  "robotframework" as a string. The ids and definitions of Robot
+  Framework's and Markdown's language now live in
+  `robotcode.robot.language_definitions`, and the handlers use their names.
+
+
+
 ## [2.8.0](https://github.com/robotcodedev/robotcode/compare/v2.7.0..v2.8.0) - 2026-10-25
 
 ### <!-- 0 -->Features
