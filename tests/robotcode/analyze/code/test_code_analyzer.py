@@ -129,6 +129,7 @@ def _build_run_analyzer(
     are List[Diagnostic], BaseException, or None; or None to skip the phase.
     """
     analyzer: Any = object.__new__(CodeAnalyzer)
+    analyzer._collect_unused = False
 
     app = mocker.Mock()
     app.progressbar.side_effect = _passthrough_progressbar
