@@ -60,7 +60,7 @@ A call whose keyword is unknown, ambiguous or taken from a variable SHALL get no
 
 ### Requirement: Run Keyword variants
 
-For a keyword that runs other keywords, the arguments before its first inner keyword SHALL get the hints of its own signature and never count as named when Robot Framework registers it as a run keyword. Each inner call SHALL get the hints of a keyword call: the namespace hint before the inner keyword and the parameter hints of the inner keyword for its arguments, none when the inner keyword does not resolve. `ELSE`, `ELSE IF`, `AND` and the conditions after `ELSE IF` SHALL get no hint.
+For a keyword that runs other keywords, the arguments before its first inner keyword SHALL get the hints of its own signature and never count as named for a BuiltIn Run Keyword variant. Each inner call SHALL get the hints of a keyword call: the namespace hint before the inner keyword and the parameter hints of the inner keyword for its arguments, none when the inner keyword does not resolve. `ELSE`, `ELSE IF`, `AND` and the conditions after `ELSE IF` SHALL get no hint.
 
 #### Scenario: ELSE in Run Keyword If
 - **WHEN** inlay hints are requested for `Run Keyword If    ${c}    Log    a    ELSE    Log    b`

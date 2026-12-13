@@ -17,10 +17,10 @@ Robot Framework's resolver (`NamedArgumentResolver` in `running/arguments/argume
 - up to 7.0, a name counts as named only if it is a positional-or-named or a named-only parameter;
 - from 7.1 on, the first arguments, as many as there are positional-only parameters, are taken positionally.
 
-Robot Framework passes the arguments of a keyword registered as a run keyword as they are: `resolve_named=False` in 6.1 (`_RunKeywordHandler`), `resolve_named=resolve_args_until is None` in 7.5 (`LibraryKeyword.resolve_arguments`). That covers BuiltIn's variants and libraries that call `register_run_keyword`.
+Robot Framework passes the arguments of a keyword registered as a run keyword as they are: `resolve_named=False` in 6.1 (`_RunKeywordHandler`), `resolve_named=resolve_args_until is None` in 7.5 (`LibraryKeyword.resolve_arguments`). RobotCode does not read the register (`semantic-model-keywords-that-run-keywords`). For BuiltIn, two name lists in `library_doc.py` hold the keywords it registers: the Run Keyword variants and the keywords whose arguments it only passes unresolved.
 
 Other places this change touches:
-- **Inner calls**: the analyzer builds `RunKeywordCallStatement.inner_calls`, each with its own keyword documentation and tokens. It does so for BuiltIn's variants, for keywords with `KeywordName` arguments (Robot Framework 7.4 and newer) and for registered run keywords (`semantic_analyzer/run_keyword.py`). None of the features uses them for its own output:
+- **Inner calls**: the analyzer builds `RunKeywordCallStatement.inner_calls`, each with its own keyword documentation and tokens. It does so for BuiltIn's variants and for keywords with `KeywordName` arguments (Robot Framework 7.4 and newer), see `semantic_analyzer/run_keyword.py`. None of the features uses them for its own output:
   - inlay hints skip them (`_collect_from_model`);
   - signature help shows the outer signature;
   - the renderer decomposes only `is_any_run_keyword()` (`_iter_model_sem_tokens` in `parts/semantic_tokens.py`).
@@ -56,7 +56,7 @@ The labels are used in tasks.md.
 | Cause | Fix | Labels |
 |---|---|---|
 | Positional-only parameters are treated as named | The mapping of D2 follows Robot Framework, so their names never make an argument named. Their hint shows the bare name. | IH1, SH6, ST15 |
-| Robot Framework does not resolve named arguments for registered run keywords | No own argument of such a keyword counts as named, in all three features. | IH7, SH6 |
+| Robot Framework does not resolve named arguments for the keywords BuiltIn registers as run keywords | No own argument of a keyword on one of the two BuiltIn name lists counts as named, in all three features. | IH7, SH6 |
 | Expansions | Only `&{…}`, also with item access, makes the following arguments named. From the first `@{…}` on, also with item access, the positions are unknown (D4). | IH10, SH13 |
 | Variables in argument names | A name with variables whose values are known counts with these values (D5). | IH12 |
 | The hint of a variable-length parameter is repeated with `=` | Only its first argument gets a hint, `*name` without `=`. | IH2 |
@@ -69,7 +69,7 @@ The labels are used in tasks.md.
 
 ### D2: One argument mapping for the three features
 
-A function in the semantic analyzer package maps the argument cells of a call to Robot Framework's parameters. For each cell it gives one of: the positional parameter, a named parameter or the free named parameter, or "unknown position". It wraps Robot Framework's `NamedArgumentResolver` of the installed version, the class `ArgumentSpec.resolve` uses without validation, so positional-only parameters behave as on that version. For a registered run keyword, BuiltIn's variants included, it never resolves names.
+A function in the semantic analyzer package maps the argument cells of a call to Robot Framework's parameters. For each cell it gives one of: the positional parameter, a named parameter or the free named parameter, or "unknown position". It wraps Robot Framework's `NamedArgumentResolver` of the installed version, the class `ArgumentSpec.resolve` uses without validation, so positional-only parameters behave as on that version. For a keyword on one of the two BuiltIn name lists, it never resolves names.
 
 - The analyzer uses it to decide the `NAMED_ARGUMENT_NAME` split. Only a literal name is split, so a name with variables keeps its `variable` token.
 - Inlay hints and signature help call it at request time, with the keyword documentation and the argument values of the statement.
@@ -100,7 +100,7 @@ A `${name}=value` whose variables the analysis can resolve counts with the resol
 
 ### D6: Inner calls are keyword calls
 
-Every `RunKeywordCallStatement` is treated alike: BuiltIn's variants, keywords with `KeywordName` arguments and registered run keywords. Registered means registered by a library other than BuiltIn: BuiltIn registers keywords such as `Log Many` and `Set Test Variable` only to get their arguments unresolved, and since `semantic-model-feature-tests` (its RK1) they are plain calls. Named arguments stay unresolved for every registered keyword, BuiltIn's included (D2).
+Every `RunKeywordCallStatement` is treated alike: BuiltIn's variants and keywords with `KeywordName` arguments. Since `semantic-model-keywords-that-run-keywords`, a keyword that a library registers as a run keyword is a plain call. Named arguments stay unresolved for the keywords on the two BuiltIn name lists (D2).
 - **Rendering**: the outer keyword is rendered as a call, its inner calls like BuiltIn's variants, recursively.
 - **Inlay hints**:
   - the cells before the first inner keyword get the hints of the outer signature;

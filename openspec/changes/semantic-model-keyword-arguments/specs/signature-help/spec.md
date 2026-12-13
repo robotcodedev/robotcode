@@ -76,7 +76,7 @@ A positional argument after a named argument or after a dictionary expansion `&{
 
 ### Requirement: Run Keyword variants
 
-For a keyword that runs other keywords, the signature SHALL be its own on its own arguments, on an inner keyword's name and on `ELSE`, `ELSE IF` and `AND`; its own arguments never count as named when Robot Framework registers it as a run keyword. From the second space or a tab after an inner keyword's name, the signature SHALL be the inner keyword's, with the parameter of the argument under the cursor active; for an inner keyword that does not resolve, the variant's own with its variable-length parameter.
+For a keyword that runs other keywords, the signature SHALL be its own on its own arguments, on an inner keyword's name and on `ELSE`, `ELSE IF` and `AND`; its own arguments never count as named for a BuiltIn Run Keyword variant. From the second space or a tab after an inner keyword's name, the signature SHALL be the inner keyword's, with the parameter of the argument under the cursor active; for an inner keyword that does not resolve, the variant's own with its variable-length parameter.
 
 #### Scenario: Argument of the inner keyword
 - **WHEN** signature help is requested at `Run Keyword    Log    hel‸lo`
