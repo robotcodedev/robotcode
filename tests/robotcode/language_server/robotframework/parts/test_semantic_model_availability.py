@@ -117,6 +117,9 @@ def test_document_that_is_not_open(
     assert "level=" in labels
 
 
+# TODO: flaky in the v2.9.0 tag build (windows-latest, Python 3.10, RF 6.0): the server's own diagnostics thread
+#  (DiagnosticsProtocolPart._analyse_document) built the edited suite before the "diagnostics-loop" thread, so builds
+#  had two entries; make the test independent of the server's diagnostics or find out why the suite was built twice.
 def test_request_during_the_analysis_after_an_edit(
     workspace: Tuple[RobotLanguageServerProtocol, Path], suite: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
