@@ -370,7 +370,7 @@ cd intellij-client
 
 **What the CI runs:**
 
-The CI workflow `build test and package` (`.github/workflows/build-test-package.yml`) runs for pull requests and pushes to `main`:
+The CI workflow `build test and package` (`.github/workflows/build-test-package.yml`) runs for pull requests and pushes to `main`; a push that changes only `docs/`, `openspec/`, `.devcontainer/` or `.github/` outside the workflows doesn't start it:
 
 - on Linux, Windows and macOS: the Python tests with every supported Python and Robot Framework combination, the VS Code extension's tests with the minimum and the newest stable VS Code, and the PyCharm plugin's tests;
 - on Linux: `hatch run lint:style`, `hatch run lint:typing`, `npm run lint` and the plugin verifier.

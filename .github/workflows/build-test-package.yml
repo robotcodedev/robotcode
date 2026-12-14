@@ -11,6 +11,7 @@ on:
       - ".github/**"
       - "!.github/workflows/**"
       - "docs/**"
+      - "openspec/**"
 
   pull_request:
     branches:
