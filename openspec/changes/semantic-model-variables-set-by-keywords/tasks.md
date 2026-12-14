@@ -2,7 +2,7 @@
 
 ## 1. Gate and specs
 
-- [ ] 1.1 Verify the prerequisites (HARD GATE). `semantic-model-cleanup` must be archived, and with it `semantic-model-feature-tests`: the flag and `namespace_analyzer.py` are gone, and `Set Test Variable    \${y}    2` reports no `KeywordNotFound` (its RK1). `semantic-model-variables-at-cursor` must be archived too, so `VAR` of every scope is visible after its line (its D6). Stop otherwise.
+- [ ] 1.1 Verify the prerequisites (HARD GATE). `semantic-model-cleanup` must be archived, and with it `semantic-model-feature-tests`: the flag and `namespace_analyzer.py` are gone, and `Set Test Variable    \${y}    2` reports no `KeywordNotFound` (since `semantic-model-keywords-that-run-keywords`). `semantic-model-variables-at-cursor` must be archived too, so `VAR` of every scope is visible after its line (its D6). Stop otherwise.
 - [ ] 1.2 Compare the MODIFIED block of `specs/semantic-highlighting/spec.md` with the main spec and carry over what changed since. Write the deltas of design D7 for `inline-values` ("Visibility at the stopped position") and `debug-expressions` ("Definitions") from the main specs, with a scenario each for a variable set by `Set Test Variable`. Verify with `openspec validate semantic-model-variables-set-by-keywords --strict`, which reports no delta that archive would refuse.
 
 ## 2. Definitions (design D1, D6)
