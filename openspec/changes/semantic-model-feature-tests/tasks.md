@@ -6,11 +6,11 @@
 
 ## 2. Test fixture
 
-- [ ] 2.1 Add the session-scoped language server with the model switched on and the fixture of design D1 to `tests/robotcode/language_server/robotframework/parts/conftest.py`; verify that a suite opened through it has a `SemanticModel` and gets inlay hints, and that the guard fails when the flag is off
+- [ ] 2.1 Add the session-scoped language server with the model switched on and the fixture of design D1 to `tests/robotcode/language_server/robotframework/parts/conftest.py`; verify that `get_semantic_model()` gives a suite opened through it a `SemanticModel` and that the suite gets inlay hints, and that the guard fails when the flag is off
 
 ## 3. Keywords that run no keyword
 
-- [ ] 3.1 Fix RK1 (design D4): BuiltIn keywords that Robot Framework registers only to pass their arguments unresolved run no keyword for the analysis. Add `test_keywords_that_run_keywords_rules.py` with one test per scenario of the spec `keywords-that-run-keywords`; all but "Keyword that runs a keyword" pass with the fix and fail without it, on all Robot Framework versions. Verify that the false `KeywordNotFound` in `variables.robot` (`Pass Execution If    $asd    hello`) is gone and that the analyzer tests and the comparison suites stay green
+Moved to `semantic-model-keywords-that-run-keywords`, which takes over RK1 and the spec `keywords-that-run-keywords`.
 
 ## 4. Inlay hints
 

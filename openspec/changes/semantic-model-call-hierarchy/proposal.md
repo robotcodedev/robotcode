@@ -22,7 +22,7 @@ _None — no existing call-hierarchy handler exists._
 
 ## Impact
 
-- **Code**: new `packages/language_server/.../parts/call_hierarchy.py`; registration in the protocol/capabilities wiring; a helper to enumerate `KeywordCallStatement`s within a definition body (shared with Phase 5 workspace features). Reads `keyword_references` and per-file `SemanticModel`s from the document cache.
+- **Code**: new `packages/language_server/.../parts/call_hierarchy.py`; registration in the protocol/capabilities wiring; a helper to enumerate `KeywordCallStatement`s within a definition body (shared with Phase 5 workspace features). Reads `keyword_references` and per-file `SemanticModel`s from the document cache; since `semantic-model-on-demand`, the model of a file that is not open in the editor comes from `DocumentsCacheHelper.get_semantic_model()`, which builds it on request.
 - **Tests**: new `test_call_hierarchy.py` — prepare/incoming/outgoing over test data covering plain calls, namespace-qualified calls, BDD-prefixed calls, Run Keyword inner calls, and cross-file callers.
 - **Docs**: update the Workspace-Level Features entry in the Ideas section of `dev-docs/semantic-model.md` to reflect the shipped feature; user-facing docs/news entry for the new feature.
 - **Sequencing (soft)**: needs the SemanticModel available and correct (after `semantic-model-sidecar-cleanup` + `semantic-model-tier1-completion`). Recommended after `semantic-model-switchover` so `keyword_doc`/`inner_calls`/`keyword_references` are reliably populated workspace-wide; can also run flag-gated earlier. No hard ordering against the other Phase 5 changes. Not breaking; purely additive.

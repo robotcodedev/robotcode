@@ -54,6 +54,7 @@ base_path = root_path / "tests"
 
 
 async def _make_protocol(
+    storage: Path,
     experimental_settings: dict[str, Any] | None = None,
 ) -> RobotLanguageServerProtocol:
     """Create and initialize a RobotLanguageServerProtocol."""
@@ -72,7 +73,7 @@ async def _make_protocol(
         root_uri=root_path.as_uri(),
         workspace_folders=[WorkspaceFolder(name="test workspace", uri=root_path.as_uri())],
         client_info=InitializeParamsClientInfoType(name="TestClient", version="1.0.0"),
-        initialization_options={"python_path": ["./lib", "./resources"]},
+        initialization_options={"python_path": ["./lib", "./resources"], "storageUri": storage.as_uri()},
     )
 
     settings: dict[str, Any] = {
@@ -103,10 +104,10 @@ async def _make_protocol(
 
 
 @pytest.fixture(scope="module")
-async def protocol_old() -> AsyncIterable[RobotLanguageServerProtocol]:
+async def protocol_old(data_cache_storage: Path) -> AsyncIterable[RobotLanguageServerProtocol]:
     """Protocol with semantic model OFF (default)."""
     logging.warning("Starting protocol_old (flag OFF)")
-    protocol = await _make_protocol()
+    protocol = await _make_protocol(data_cache_storage)
     try:
         yield protocol
     finally:
@@ -114,18 +115,17 @@ async def protocol_old() -> AsyncIterable[RobotLanguageServerProtocol]:
 
 
 @pytest.fixture(scope="module")
-async def protocol_new() -> AsyncIterable[RobotLanguageServerProtocol]:
+async def protocol_new(data_cache_storage: Path) -> AsyncIterable[RobotLanguageServerProtocol]:
     """Protocol with semantic model ON."""
     logging.warning("Starting protocol_new (flag ON)")
-    protocol = await _make_protocol(experimental_settings={"semantic_model": True})
+    protocol = await _make_protocol(data_cache_storage, experimental_settings={"semantic_model": True})
     try:
         # Vacuity guard: if the flag never reaches the server, both protocols
         # compare legacy-against-legacy and the suite is worthless.
         guard_doc = protocol.documents.get_or_open_document(_ROBOT_FILES[0], "robotframework")
-        guard_namespace = protocol.documents_cache.get_namespace(guard_doc)
-        assert guard_namespace.semantic_model is not None, (
+        assert protocol.documents_cache.get_semantic_model(guard_doc) is not None, (
             "semantic model feature flag did not reach the server: "
-            "namespace.semantic_model is None on the flag-on protocol"
+            "get_semantic_model() returns None on the flag-on protocol"
         )
         yield protocol
     finally:
@@ -304,8 +304,8 @@ def open_in_both(
         directories.append(path.parent)
         doc_old = protocol_old.documents.get_or_open_document(path, "robotframework")
         doc_new = protocol_new.documents.get_or_open_document(path, "robotframework")
-        assert protocol_old.documents_cache.get_namespace(doc_old).semantic_model is None
-        assert protocol_new.documents_cache.get_namespace(doc_new).semantic_model is not None
+        assert protocol_old.documents_cache.get_semantic_model(doc_old) is None
+        assert protocol_new.documents_cache.get_semantic_model(doc_new) is not None
         return doc_old, doc_new
 
     try:

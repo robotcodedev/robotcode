@@ -426,7 +426,8 @@ class RobotSignatureHelpProtocolPart(RobotLanguageServerProtocolPart, ModelHelpe
         position: Position,
         context: Optional[SignatureHelpContext] = None,
     ) -> Optional[SignatureHelp]:
-        namespace = self.parent.documents_cache.get_namespace(document)
+        namespace = self.parent.documents_cache.get_namespace_with_semantic_model(document)
+        semantic_model = namespace.semantic_model
 
         # Tier 2 model-based path — used when the experimental SemanticAnalyzer
         # is enabled (semantic_model is populated). The arg-index math still
@@ -434,7 +435,6 @@ class RobotSignatureHelpProtocolPart(RobotLanguageServerProtocolPart, ModelHelpe
         # the model's contribution is skipping the second `find_keyword` /
         # libdoc lookup and reading the pre-resolved `keyword_doc` /
         # `init_keyword_doc` directly off the statement.
-        semantic_model = namespace.semantic_model
         if semantic_model is not None:
             return self._collect_from_model(document, position, namespace, semantic_model)
 

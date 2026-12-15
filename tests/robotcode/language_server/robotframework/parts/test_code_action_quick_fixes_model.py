@@ -217,6 +217,9 @@ def quick_fix_part_factory(
         def __init__(self) -> None:
             self._parent_mock = mocker.MagicMock()
             self._parent_mock.documents_cache.get_namespace.side_effect = lambda doc: doc.__test_namespace__
+            self._parent_mock.documents_cache.get_namespace_with_semantic_model.side_effect = lambda doc: (
+                doc.__test_namespace__
+            )
             self._parent_mock.documents_cache.get_model.side_effect = lambda doc, *args, **kwargs: doc.__test_ast__
 
         @property
@@ -427,10 +430,10 @@ def test_collect_create_keyword_arguments_matches(
     pos = Position(line=position[0], character=position[1])
 
     # Model path
-    args_model = part._collect_create_keyword_arguments(document, pos, namespace)
+    args_model = part._collect_create_keyword_arguments(document, pos, namespace, namespace.semantic_model)
     # Legacy path: temporarily clear semantic_model
     namespace.semantic_model = None
-    args_legacy = part._collect_create_keyword_arguments(document, pos, namespace)
+    args_legacy = part._collect_create_keyword_arguments(document, pos, namespace, namespace.semantic_model)
 
     assert args_model == expected, f"{scenario} model: expected {expected}, got {args_model}"
     assert args_legacy == expected, f"{scenario} legacy: expected {expected}, got {args_legacy}"

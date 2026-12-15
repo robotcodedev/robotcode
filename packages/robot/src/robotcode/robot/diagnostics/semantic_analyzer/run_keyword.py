@@ -2,8 +2,7 @@
 
 Detection layers (checked in order):
 1. Type Hints - RF 7.4+ KeywordName/KeywordArgument type annotations
-2. RUN_KW_REGISTER - Robot Framework's built-in keyword register
-3. Hardcoded - known Run Keyword variants from library_doc.py
+2. Hardcoded - known Run Keyword variants from library_doc.py
 
 Determines which arguments of a keyword are themselves keyword names
 (inner keywords) vs. regular arguments. Critical for correct inner keyword
@@ -21,7 +20,6 @@ class KeywordArgumentStrategy(Enum):
     """Which detection layer identified this as a Run Keyword variant."""
 
     TYPE_HINTS = "type_hints"
-    REGISTERED = "registered"
     HARDCODED = "hardcoded"
 
 
@@ -37,12 +35,7 @@ def get_keyword_argument_strategy(keyword_doc: "KeywordDoc") -> Optional[Keyword
     if any(arg.is_keyword_name or arg.is_keyword_argument for arg in keyword_doc.arguments):
         return KeywordArgumentStrategy.TYPE_HINTS
 
-    # Layer 2: RUN_KW_REGISTER
-    # Third-party libraries that called register_run_keyword() at import time.
-    if keyword_doc.is_registered_run_keyword:
-        return KeywordArgumentStrategy.REGISTERED
-
-    # Layer 3: Hardcoded name lists (BuiltIn fallback for RF < 7.4)
+    # Layer 2: Hardcoded name lists (BuiltIn fallback for RF < 7.4)
     if keyword_doc.is_any_run_keyword():
         return KeywordArgumentStrategy.HARDCODED
 

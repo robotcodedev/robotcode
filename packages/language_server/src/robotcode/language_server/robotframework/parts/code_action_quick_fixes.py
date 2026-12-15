@@ -179,14 +179,17 @@ class RobotCodeActionQuickFixesProtocolPart(RobotLanguageServerProtocolPart, Mod
         result: List[Union[Command, CodeAction]] = []
 
         if code_action_kind_requested(context, CodeActionKind.QUICK_FIX):
-            namespace = self.parent.documents_cache.get_namespace(document)
+            namespace = self.parent.documents_cache.get_namespace_with_semantic_model(document)
+            semantic_model = namespace.semantic_model
 
             for diagnostic in (
                 d
                 for d in context.diagnostics
                 if d.source == DIAGNOSTICS_SOURCE_NAME and d.code == Error.KEYWORD_NOT_FOUND
             ):
-                resolved = self._resolve_create_keyword_target(document, diagnostic.range.start, namespace)
+                resolved = self._resolve_create_keyword_target(
+                    document, diagnostic.range.start, namespace, semantic_model
+                )
                 if resolved is None:
                     continue
                 text, lib_entry = resolved
@@ -224,6 +227,7 @@ class RobotCodeActionQuickFixesProtocolPart(RobotLanguageServerProtocolPart, Mod
         document: TextDocument,
         position: Position,
         namespace: Namespace,
+        semantic_model: Optional[SemanticModel],
     ) -> Optional[Tuple[str, Optional[LibraryEntry]]]:
         """Resolve the bare keyword name + owning LibraryEntry for the
         "Create Keyword" quick fix at `position`.
@@ -236,7 +240,6 @@ class RobotCodeActionQuickFixesProtocolPart(RobotLanguageServerProtocolPart, Mod
         directly from the SemanticStatement; otherwise we fall back to
         the legacy AST + `ModelHelper` path.
         """
-        semantic_model = namespace.semantic_model
         if semantic_model is not None:
             return self._resolve_create_keyword_target_from_model(position, semantic_model)
         return self._resolve_create_keyword_target_legacy(document, position, namespace)
@@ -295,9 +298,10 @@ class RobotCodeActionQuickFixesProtocolPart(RobotLanguageServerProtocolPart, Mod
         if document is None:
             return None
 
-        namespace = self.parent.documents_cache.get_namespace(document)
+        namespace = self.parent.documents_cache.get_namespace_with_semantic_model(document)
+        semantic_model = namespace.semantic_model
 
-        resolved = self._resolve_create_keyword_target(document, data.range.start, namespace)
+        resolved = self._resolve_create_keyword_target(document, data.range.start, namespace, semantic_model)
         if resolved is None:
             return None
         text, lib_entry = resolved
@@ -306,7 +310,7 @@ class RobotCodeActionQuickFixesProtocolPart(RobotLanguageServerProtocolPart, Mod
         if lib_entry is not None and lib_entry.library_doc.type == "LIBRARY":
             return None
 
-        arguments = self._collect_create_keyword_arguments(document, data.range.start, namespace)
+        arguments = self._collect_create_keyword_arguments(document, data.range.start, namespace, semantic_model)
 
         insert_text = (
             KEYWORD_WITH_ARGS_TEMPLATE.substitute(name=text, args="    ".join(arguments))
@@ -333,6 +337,7 @@ class RobotCodeActionQuickFixesProtocolPart(RobotLanguageServerProtocolPart, Mod
         document: TextDocument,
         position: Position,
         namespace: Namespace,
+        semantic_model: Optional[SemanticModel],
     ) -> List[str]:
         """Build the `${name}` / `${argN}` placeholder list for the new
         keyword's `[Arguments]` line, derived from the offending call's
@@ -343,7 +348,6 @@ class RobotCodeActionQuickFixesProtocolPart(RobotLanguageServerProtocolPart, Mod
         Both paths apply the same `name=value` heuristic via
         `split_from_equals`.
         """
-        semantic_model = namespace.semantic_model
         if semantic_model is not None:
             stmt = semantic_model.statement_at(position.line + 1)
             if isinstance(stmt, KeywordCallStatement):

@@ -107,11 +107,17 @@ class CodeAnalyzer(DiagnosticsContext):
                 yield FolderDiagnosticReport(folder, diagnostics)
 
             documents = self.collect_documents(folder, paths=paths, filter_patterns=filter_patterns)
+            selected = set(documents)
 
-            with self.app.progressbar(documents, label="Analyzing Documents") as progressbar:
+            # the unused checks count the uses in every analyzed file, so they need the whole folder analyzed
+            documents_to_analyze = (
+                self.collect_documents(folder) if self.collect_unused and (paths or filter_patterns) else documents
+            )
+
+            with self.app.progressbar(documents_to_analyze, label="Analyzing Documents") as progressbar:
                 for document in progressbar:
                     analyze_result = self.diagnostics.analyze_document(document)
-                    if analyze_result is not None:
+                    if analyze_result is not None and document in selected:
                         diagnostics = []
                         for item in analyze_result:
                             if item is None:
@@ -158,15 +164,14 @@ class CodeAnalyzer(DiagnosticsContext):
             for file in handler.collect_workspace_folder_files(folder):
                 file_counter += 1
                 try:
-                    document = self.workspace.documents.get_or_open_document(file)
-                    document_path = normalized_path(document.uri.to_path())
-                    if full_paths and not any(path_is_relative_to(document_path, p) for p in full_paths):
+                    file_path = normalized_path(file)
+                    if full_paths and not any(path_is_relative_to(file_path, p) for p in full_paths):
                         continue
 
-                    if ignore_spec.rules and not ignore_spec.matches(document.uri.to_path()):
+                    if ignore_spec.rules and not ignore_spec.matches(file):
                         continue
 
-                    documents.append(document)
+                    documents.append(self.workspace.documents.get_or_open_document(file))
 
                 except (SystemExit, KeyboardInterrupt):
                     raise

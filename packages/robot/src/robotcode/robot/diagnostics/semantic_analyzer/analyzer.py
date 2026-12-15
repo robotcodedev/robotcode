@@ -458,7 +458,7 @@ class SemanticAnalyzer(Visitor):
             if (
                 token.kind is TokenKind.VARIABLE
                 and sub.kind is TokenKind.VARIABLE_BASE
-                and (sub.range.start.line, sub.range.start.character) in starts
+                and (sub.line - 1, sub.col_offset) in starts
             ):
                 token.modifiers = (token.modifiers or frozenset()) | {TokenModifier.ARGUMENT}
 
@@ -2276,8 +2276,7 @@ class SemanticAnalyzer(Visitor):
                             result.arguments_spec.resolve(
                                 [v.value for v in argument_tokens],
                                 None,
-                                resolve_variables_until=result.args_to_process,
-                                resolve_named=not result.is_any_run_keyword(),
+                                resolve_named=not result.gets_arguments_unresolved(),
                             )
                     except (SystemExit, KeyboardInterrupt):
                         raise
@@ -2482,7 +2481,7 @@ class SemanticAnalyzer(Visitor):
         node: ast.AST,
         argument_tokens: List[Token],
     ) -> List[Token]:
-        """Layer 3: hardcoded BuiltIn Run Keyword variants."""
+        """Layer 2: hardcoded BuiltIn Run Keyword variants."""
         if keyword_doc.is_run_keyword() and len(argument_tokens) > 0:
             kw_name_token = argument_tokens[0]
             inner_args = argument_tokens[1:]
@@ -2635,7 +2634,7 @@ class SemanticAnalyzer(Visitor):
 
         # BuiltIn's run-keyword variants are authoritative in the hardcoded
         # tables (condition counts, AND/ELSE splitting) — route them there
-        # first regardless of register/type-hint data.
+        # first regardless of type-hint data.
         if keyword_doc.is_any_run_keyword():
             return self._analyze_hardcoded_run_keyword(keyword_doc, node, argument_tokens)
 
@@ -2645,24 +2644,6 @@ class SemanticAnalyzer(Visitor):
 
         if strategy == KeywordArgumentStrategy.TYPE_HINTS:
             return self._analyze_type_hint_run_keyword(keyword_doc, node, argument_tokens)
-
-        if strategy == KeywordArgumentStrategy.REGISTERED:
-            # Layer 2: use args_to_process to skip N positional args before the keyword name
-            skip = keyword_doc.args_to_process or 0
-            if len(argument_tokens) > skip:
-                kw_name_token = argument_tokens[skip]
-                inner_args = argument_tokens[skip + 1 :]
-                kw_doc = self._analyze_keyword_call(
-                    node,
-                    kw_name_token,
-                    inner_args,
-                    allow_variables=True,
-                    ignore_errors_if_contains_variables=True,
-                )
-                nested = self._last_inner_calls
-                self._last_inner_calls = [self._make_inner_keyword_call(kw_doc, kw_name_token, nested, inner_args)]
-                return inner_args
-            return argument_tokens
 
         # KeywordArgumentStrategy.HARDCODED
         return self._analyze_hardcoded_run_keyword(keyword_doc, node, argument_tokens)
@@ -3636,8 +3617,7 @@ class SemanticAnalyzer(Visitor):
                         result.arguments_spec.resolve(
                             args,
                             None,
-                            resolve_variables_until=result.args_to_process,
-                            resolve_named=not result.is_any_run_keyword(),
+                            resolve_named=not result.gets_arguments_unresolved(),
                         )
                 except (SystemExit, KeyboardInterrupt):
                     raise

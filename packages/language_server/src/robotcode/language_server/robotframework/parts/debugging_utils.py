@@ -110,7 +110,8 @@ class RobotDebuggingUtilsProtocolPart(RobotLanguageServerProtocolPart):
         if document is None:
             return None
 
-        namespace = self.parent.documents_cache.get_namespace(document)
+        namespace = self.parent.documents_cache.get_namespace_with_semantic_model(document)
+        semantic_model = namespace.semantic_model
         model = self.parent.documents_cache.get_model(document)
 
         nodes = get_nodes_at_position(model, position)
@@ -126,7 +127,6 @@ class RobotDebuggingUtilsProtocolPart(RobotLanguageServerProtocolPart):
             return None
         token = tokens[-1]
 
-        semantic_model = namespace.semantic_model
         if semantic_model is not None:
             expression_range: Optional[Range] = None
             if isinstance(node, _EXPRESSION_STATEMENT_TYPES):

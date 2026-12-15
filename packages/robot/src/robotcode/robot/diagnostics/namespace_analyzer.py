@@ -932,8 +932,7 @@ class NamespaceAnalyzer(Visitor):
                             result.arguments_spec.resolve(
                                 [v.value for v in argument_tokens],
                                 None,
-                                resolve_variables_until=result.args_to_process,
-                                resolve_named=not result.is_any_run_keyword(),
+                                resolve_named=not result.gets_arguments_unresolved(),
                             )
                     except (SystemExit, KeyboardInterrupt):
                         raise
@@ -1706,8 +1705,7 @@ class NamespaceAnalyzer(Visitor):
                         result.arguments_spec.resolve(
                             args,
                             None,
-                            resolve_variables_until=result.args_to_process,
-                            resolve_named=not result.is_any_run_keyword(),
+                            resolve_named=not result.gets_arguments_unresolved(),
                         )
                 except (SystemExit, KeyboardInterrupt):
                     raise

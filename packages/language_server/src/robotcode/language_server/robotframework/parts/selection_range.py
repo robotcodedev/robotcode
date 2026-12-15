@@ -37,7 +37,7 @@ class RobotSelectionRangeProtocolPart(RobotLanguageServerProtocolPart):
     @language_id(ROBOTFRAMEWORK_LANGUAGE_ID)
     @_logger.call
     def collect(self, sender: Any, document: TextDocument, positions: List[Position]) -> Optional[List[SelectionRange]]:
-        namespace = self.parent.documents_cache.get_namespace(document)
+        namespace = self.parent.documents_cache.get_namespace_with_semantic_model(document)
         semantic_model = namespace.semantic_model
         model = self.parent.documents_cache.get_model(document)
 

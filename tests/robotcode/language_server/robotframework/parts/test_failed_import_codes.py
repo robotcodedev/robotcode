@@ -204,8 +204,8 @@ def protocol(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFa
 def _file_diagnostics(protocol: Any, path: Path) -> Tuple[List[Diagnostic], Any]:
     lsp, _, semantic_model = protocol
     document = lsp.documents.get_or_open_document(path, "robotframework")
+    assert (lsp.documents_cache.get_semantic_model(document) is not None) == semantic_model
     namespace = lsp.documents_cache.get_namespace(document)
-    assert (namespace.semantic_model is not None) == semantic_model
     return list(namespace.diagnostics), lsp.documents_cache.get_model(document)
 
 

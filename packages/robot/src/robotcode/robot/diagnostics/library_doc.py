@@ -63,7 +63,6 @@ from robot.running.arguments.argumentspec import (
 from robot.running.arguments.embedded import EmbeddedArguments
 from robot.running.builder.transformers import ResourceBuilder
 from robot.running.outputcapture import OutputCapturer
-from robot.running.runkwregister import RUN_KW_REGISTER
 from robot.utils.escaping import unescape
 from robot.utils.htmlformatters import HeaderFormatter as RobotHeaderFormatter
 from robot.utils.importer import Importer
@@ -201,6 +200,29 @@ ALL_RUN_KEYWORDS = [
     *RUN_KEYWORD_WITH_CONDITION_NAMES.keys(),
     RUN_KEYWORDS_NAME,
     RUN_KEYWORD_IF_NAME,
+]
+
+# BuiltIn keywords that run no keyword but whose arguments Robot Framework passes unresolved,
+# without resolving named arguments, as for the Run Keyword variants.
+UNRESOLVED_ARGUMENTS_KEYWORD_NAMES = [
+    "Comment",
+    "Create Dictionary",
+    "Get Variable Value",
+    "Import Library",
+    "Import Resource",
+    "Import Variables",
+    "Log Many",
+    "Pass Execution If",
+    "Return From Keyword",
+    "Return From Keyword If",
+    "Set Global Variable",
+    "Set Local Variable",
+    "Set Suite Variable",
+    "Set Task Variable",
+    "Set Test Variable",
+    "Set Variable If",
+    "Variable Should Exist",
+    "Variable Should Not Exist",
 ]
 
 BUILTIN_LIBRARY_NAME = "BuiltIn"
@@ -878,7 +900,6 @@ class ArgumentSpec:
         arguments: Any,
         variables: Any,
         resolve_named: bool = True,
-        resolve_variables_until: Any = None,
         dict_to_kwargs: bool = False,
         validate: bool = True,
     ) -> Tuple[List[Any], List[Tuple[str, Any]]]:
@@ -910,20 +931,11 @@ class ArgumentSpec:
                 )
         self._robot_arguments.name = self.name
         if validate:
-            if RF_VERSION < (7, 0):
-                resolver = ArgumentResolver(
-                    self._robot_arguments,
-                    resolve_named=resolve_named,
-                    resolve_variables_until=resolve_variables_until,
-                    dict_to_kwargs=dict_to_kwargs,
-                )
-            else:
-                resolver = ArgumentResolver(
-                    self._robot_arguments,
-                    resolve_named=resolve_named,
-                    resolve_args_until=resolve_variables_until,
-                    dict_to_kwargs=dict_to_kwargs,
-                )
+            resolver = ArgumentResolver(
+                self._robot_arguments,
+                resolve_named=resolve_named,
+                dict_to_kwargs=dict_to_kwargs,
+            )
             return cast(
                 Tuple[List[Any], List[Tuple[str, Any]]],
                 resolver.resolve(arguments, variables),
@@ -935,11 +947,9 @@ class ArgumentSpec:
 
         positional, named = MyNamedArgumentResolver(self._robot_arguments).resolve(arguments, variables)
         if RF_VERSION < (7, 0):
-            positional, named = ArgumentsVariableReplacer(resolve_variables_until).replace(positional, named, variables)
+            positional, named = ArgumentsVariableReplacer().replace(positional, named, variables)
         else:
-            positional, named = ArgumentsVariableReplacer(self._robot_arguments, resolve_variables_until).replace(
-                positional, named, variables
-            )
+            positional, named = ArgumentsVariableReplacer(self._robot_arguments).replace(positional, named, variables)
         positional, named = DictToKwargs(self._robot_arguments, dict_to_kwargs).handle(positional, named)
         return positional, named
 
@@ -962,8 +972,6 @@ class KeywordDoc(SourceEntity):
     is_error_handler: bool = False
     error_handler_message: Optional[str] = field(default=None, compare=False)
     is_initializer: bool = False
-    is_registered_run_keyword: bool = field(default=False, compare=False)
-    args_to_process: Optional[int] = field(default=None, compare=False)
     deprecated: bool = field(default=False, compare=False)
     return_type: Optional[str] = field(default=None, compare=False)
     return_doc: str = field(default="", compare=False)
@@ -1490,6 +1498,11 @@ class KeywordDoc(SourceEntity):
 
     def is_any_run_keyword(self) -> bool:
         return self.libname == BUILTIN_LIBRARY_NAME and self.name in ALL_RUN_KEYWORDS
+
+    def gets_arguments_unresolved(self) -> bool:
+        return self.libname == BUILTIN_LIBRARY_NAME and (
+            self.name in ALL_RUN_KEYWORDS or self.name in UNRESOLVED_ARGUMENTS_KEYWORD_NAMES
+        )
 
     def is_run_keyword(self) -> bool:
         return self.libname == BUILTIN_LIBRARY_NAME and self.name in RUN_KEYWORD_NAMES
@@ -2570,9 +2583,14 @@ class _Variable:
         pass
 
 
-# the class name is the code of the diagnostic
+# the class names are the codes of the diagnostics
 class VariableNeedsPythonEvaluation(DataError):  # noqa: N818
     """Resolving needs inline Python or the extended variable syntax where the analysis doesn't evaluate them."""
+
+
+class VariableValueUnknown(DataError):  # noqa: N818
+    """Resolving needs a value the analysis doesn't know, like a list, a dictionary or an object from a variable
+    file."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -2603,6 +2621,27 @@ class _Denial:
             f"Variable '{self.definition.name}'{where} needs Python to be evaluated for '{self.expression}' in its "
             f"value, which the analysis doesn't do there; allow it with {allow} on that line or in {setting}."
         )
+
+
+@dataclass(frozen=True, slots=True)
+class _UnknownValueUse:
+    name: str
+
+    @property
+    def message(self) -> str:
+        return (
+            f"Variable '{self.name}' has a value the analysis doesn't know, like a list, a dictionary or an object "
+            "from a variable file."
+        )
+
+
+# what resolving reports instead of the "not found" Robot Framework makes of any failure of a stored value
+_Reported = Union[_Denial, _UnknownValueUse]
+
+
+def _error_of(reported: _Reported, prefix: str = "") -> DataError:
+    error_type = VariableValueUnknown if isinstance(reported, _UnknownValueUse) else VariableNeedsPythonEvaluation
+    return error_type(f"{prefix}{reported.message}")
 
 
 def _items(value: Any) -> Tuple[str, ...]:
@@ -2637,9 +2676,9 @@ def python_evaluation_for(
 
 
 class _PythonEvaluationState:
-    """The permission while one `Variables` resolves, and the evaluations it denied."""
+    """The permission while one `Variables` resolves, and the evaluations it denied and the unknown values it used."""
 
-    __slots__ = ("base", "decided", "denials", "permission", "resolvable")
+    __slots__ = ("base", "decided", "permission", "reported", "resolvable")
 
     def __init__(self, python_evaluation: PythonEvaluation) -> None:
         self.permission = python_evaluation
@@ -2649,7 +2688,7 @@ class _PythonEvaluationState:
         self.decided = False
         # the delayed value being resolved, `None` for the resolved name or argument
         self.resolvable: Any = None
-        self.denials: List[_Denial] = []
+        self.reported: List[_Reported] = []
 
     def permission_of(self, resolvable: Any) -> PythonEvaluation:
         """The permission while `resolvable` resolves: the setting, and per line of the value the decision of a
@@ -2666,20 +2705,23 @@ class _PythonEvaluationState:
 
     def deny(self, expression: str) -> VariableNeedsPythonEvaluation:
         denial = _Denial(expression, _definition_of(self.resolvable) if self.resolvable is not None else None)
-        self.denials.append(denial)
+        self.reported.append(denial)
         return VariableNeedsPythonEvaluation(denial.message)
 
 
-class _NeedsPythonEvaluation:
-    """The value of a variable whose definition needs Python where it isn't allowed; using it is denied."""
+class _FailedValue:
+    """The value of a variable that needs Python where it isn't allowed or that the analysis doesn't know; using it
+    reports that again. `definition` is the variable's own definition, `None` for a value the analysis doesn't
+    know."""
 
-    __slots__ = ("denial",)
+    __slots__ = ("definition", "reported")
 
-    def __init__(self, denial: _Denial) -> None:
-        self.denial = denial
+    def __init__(self, reported: _Reported, definition: Optional[DefinedValue]) -> None:
+        self.reported = reported
+        self.definition = definition
 
     def __repr__(self) -> str:
-        return "<needs Python evaluation>"
+        return "<value unknown to the analysis>"
 
 
 def _name_and_base(variable: Any) -> Tuple[str, str]:
@@ -2690,31 +2732,32 @@ def _name_and_base(variable: Any) -> Tuple[str, str]:
 
 
 class _GuardedStore(VariableStore):
-    """A store that resolves a delayed value under the permission of its definition, and that denies reading a value
-    whose definition needs Python where it isn't allowed, for the finders as for `$name` in inline Python."""
+    """A store that resolves a delayed value under the permission of its definition, and that reports reading a value
+    whose definition needs Python where it isn't allowed or that the analysis doesn't know, for the finders as for
+    `$name` in inline Python."""
 
     _python_evaluation_state: _PythonEvaluationState
 
     def _resolve_delayed(self, name: Any, value: Any) -> Any:
         state = self._python_evaluation_state
-        if isinstance(value, _NeedsPythonEvaluation):
-            state.denials.append(value.denial)
-            raise VariableNeedsPythonEvaluation(value.denial.message)
+        if isinstance(value, _FailedValue):
+            state.reported.append(value.reported)
+            raise _error_of(value.reported)
         if not isinstance(value, Resolvable):
             return value
 
         previous = (state.permission, state.resolvable)
         state.permission = state.permission_of(value)
         state.resolvable = value
-        count = len(state.denials)
+        count = len(state.reported)
         try:
             return super()._resolve_delayed(name, value)
         except DataError:
-            if len(state.denials) > count:
-                # Robot Framework has removed the variable; it stays, and each use of it is denied
-                denial = state.denials[count]
-                self.data[name] = _NeedsPythonEvaluation(denial)
-                raise VariableNeedsPythonEvaluation(denial.message)
+            if len(state.reported) > count:
+                # Robot Framework has removed the variable; it stays, and each use of it reports the same
+                reported = state.reported[count]
+                self.data[name] = _FailedValue(reported, _definition_of(value))
+                raise _error_of(reported)
             raise
         finally:
             state.permission, state.resolvable = previous
@@ -2823,8 +2866,65 @@ def _get_default_variables() -> Any:
             "${OPTIONS}": "",
         }.items():
             __default_variables[k] = v
+        # all built-in variables have values, so that none counts as a value the analysis doesn't know
+        if RF_VERSION >= (7, 5):
+            __default_variables["&{TEST METADATA}"] = {}
 
     return __default_variables
+
+
+def _new_robot_variables(
+    working_dir: str,
+    command_line_variables: Optional[Dict[str, Optional[Any]]],
+    python_evaluation: PythonEvaluation,
+) -> Tuple[Any, _PythonEvaluationState]:
+    """A store with the variables every resolution starts with, the default ones, `${EXECDIR}` and those of the
+    command line, that evaluates Python in variables only where `python_evaluation` and the comments permit it."""
+    result: Variables = _get_default_variables().copy()
+    state = _PythonEvaluationState(python_evaluation)
+    result.store.__class__ = _GuardedStore
+    result.store._python_evaluation_state = state
+    _install_stand_ins(result._replacer._finder, state)
+
+    result["${EXECDIR}"] = str(Path(working_dir).absolute())
+    if command_line_variables:
+        for name, value in command_line_variables.items():
+            result[name] = value.value if cached_isinstance(value, NativeValue) else value
+
+    return result, state
+
+
+def _add_robot_variables(
+    robot_variables: Any, state: _PythonEvaluationState, variables: Iterable[Tuple[str, Any]]
+) -> None:
+    """Add `variables` in their order as Robot Framework adds those of a variable section or file: a defined value
+    delayed, and none replaces a variable that is already there. A variable whose value the analysis doesn't know
+    gets a placeholder."""
+    definitions: List[_Variable] = []
+
+    def add_definitions() -> None:
+        if definitions:
+            if RF_VERSION < (7, 0):
+                robot_variables.set_from_variable_table(definitions, overwrite=False)
+            else:
+                robot_variables.set_from_variable_section(definitions, overwrite=False)
+            definitions.clear()
+
+    for name, value in variables:
+        if value is None or cached_isinstance(value, NativeValue):
+            add_definitions()
+            robot_variables.store.add(
+                name[2:-1],
+                _FailedValue(_UnknownValueUse(name), None) if value is None else value.value,
+                overwrite=False,
+                decorated=False,
+            )
+        elif isinstance(value, DefinedValue):
+            definitions.append(_Variable(name, value.value, definition=value))
+            state.decided = state.decided or value.decided
+        else:
+            definitions.append(_Variable(name, value, definition=DefinedValue(name, value, None, -1, (), ())))
+    add_definitions()
 
 
 def _resolve_robot_variables(
@@ -2834,46 +2934,14 @@ def _resolve_robot_variables(
     variables: Optional[Dict[str, Optional[Any]]],
     python_evaluation: PythonEvaluation,
 ) -> Tuple[Any, _PythonEvaluationState]:
-    result: Variables = _get_default_variables().copy()
-    state = _PythonEvaluationState(python_evaluation)
-    result.store.__class__ = _GuardedStore
-    result.store._python_evaluation_state = state
-    _install_stand_ins(result._replacer._finder, state)
-
-    for k, v in {
-        "${CURDIR}": str(Path(base_dir).absolute()),
-        "${EXECDIR}": str(Path(working_dir).absolute()),
-    }.items():
-        result[k] = v
-
-    if command_line_variables:
-        for k1, v1 in command_line_variables.items():
-            result[k1] = v1
+    result, state = _new_robot_variables(working_dir, command_line_variables, python_evaluation)
+    result["${CURDIR}"] = str(Path(base_dir).absolute())
 
     if variables is not None:
-        vars = []
-        for var_name, var_value in variables.items():
-            if var_value is None or cached_isinstance(var_value, NativeValue):
-                continue
-            if isinstance(var_value, DefinedValue):
-                vars.append(_Variable(var_name, var_value.value, definition=var_value))
-                state.decided = state.decided or var_value.decided
-            else:
-                vars.append(
-                    _Variable(var_name, var_value, definition=DefinedValue(var_name, var_value, None, -1, (), ()))
-                )
-        if RF_VERSION < (7, 0):
-            result.set_from_variable_table(vars)
-        else:
-            result.set_from_variable_section(vars)
-
-        for k2, v2 in variables.items():
-            if cached_isinstance(v2, NativeValue):
-                result[k2] = v2.value
-
+        _add_robot_variables(result, state, variables.items())
         result.resolve_delayed()
-        # the denials of variables nobody has asked for yet are reported when one is used
-        state.denials.clear()
+        # what the variables nobody has asked for yet would report is reported when one is used
+        state.reported.clear()
 
     return result, state
 
@@ -2888,11 +2956,12 @@ def resolve_robot_variables(
     return _resolve_robot_variables(working_dir, base_dir, command_line_variables, variables, python_evaluation)[0]
 
 
-def _denied(state: _PythonEvaluationState, prefix: str = "") -> Optional[VariableNeedsPythonEvaluation]:
-    """The error for the first evaluation denied since the variables were resolved, if one was."""
-    if not state.denials:
+def _reported_error(state: _PythonEvaluationState, prefix: str = "") -> Optional[DataError]:
+    """The error for the first evaluation denied or unknown value used since the variables were resolved, if there
+    was one."""
+    if not state.reported:
         return None
-    return VariableNeedsPythonEvaluation(f"{prefix}{state.denials[0].message}")
+    return _error_of(state.reported[0], prefix)
 
 
 def resolve_variable(
@@ -2914,7 +2983,7 @@ def resolve_variable(
         try:
             return finder.find(name.replace("\\", "\\\\"))
         except DataError:
-            denied = _denied(state)
+            denied = _reported_error(state)
             if denied is not None:
                 raise denied
             raise
@@ -2942,7 +3011,7 @@ def replace_variables_scalar(
         try:
             return replacer.replace_scalar(scalar.replace("\\", "\\\\"), ignore_errors=ignore_errors)
         except DataError:
-            denied = _denied(state)
+            denied = _reported_error(state)
             if denied is not None:
                 raise denied
             raise
@@ -2984,14 +3053,113 @@ def _replace_import_name(
     robot_variables, state = _resolve_robot_variables(
         working_dir, base_dir, command_line_variables, variables, python_evaluation
     )
+    return _replace_name(robot_variables, state, name, setting), robot_variables, state
+
+
+def _replace_name(robot_variables: Any, state: _PythonEvaluationState, name: str, setting: str) -> str:
     try:
-        return robot_variables.replace_string(name, ignore_errors=False), robot_variables, state
+        return cast(str, robot_variables.replace_string(name, ignore_errors=False))
     except DataError as error:
         prefix = f"Replacing variables from setting '{setting}' failed: "
-        denied = _denied(state, prefix)
+        denied = _reported_error(state, prefix)
         if denied is not None:
             raise denied
         raise DataError(f"{prefix}{error}")
+
+
+class ImportVariables:
+    """The variables of the import resolution of a file, kept as Robot Framework keeps them while it imports.
+
+    Each import adds the variables it brings, and none replaces a variable that is already there. A delayed value
+    is resolved when a name or an argument uses it; a value that fails is gone for the later ones. The store is made
+    when the first name or argument needs it, so a file whose imports have no variables doesn't make one.
+    """
+
+    __slots__ = ("_command_line_variables", "_pending", "_python_evaluation", "_store", "_working_dir")
+
+    def __init__(
+        self,
+        working_dir: str,
+        command_line_variables: Optional[Dict[str, Optional[Any]]],
+        python_evaluation: PythonEvaluation,
+    ) -> None:
+        self._working_dir = working_dir
+        self._command_line_variables = command_line_variables
+        self._python_evaluation = python_evaluation
+        self._store: Optional[Tuple[Any, _PythonEvaluationState]] = None
+        # the variables added before the store was made, in the order they came
+        self._pending: List[List[Tuple[str, Any]]] = []
+
+    def add(self, variables: Iterable[Tuple[str, Any]]) -> None:
+        """Add `variables`, names with their values as `VariableDefinition.resolvable_value` gives them."""
+        if self._store is None:
+            self._pending.append(list(variables))
+        else:
+            _add_robot_variables(*self._store, variables)
+
+    def as_dict(self) -> Optional[Dict[str, Any]]:
+        """The variables as a loading process gets them, `None` while the store isn't made: a resolved value as it is,
+        a delayed one with its definition; a variable whose value failed is gone."""
+        if self._store is None:
+            return None
+
+        result: Dict[str, Any] = {}
+        for base, value in self._store[0].store.data.items():
+            name = f"${{{base}}}"
+            if isinstance(value, Resolvable):
+                result[name] = _definition_of(value)
+            elif isinstance(value, _FailedValue):
+                result[name] = value.definition
+            else:
+                result[name] = NativeValue(value)
+        return result
+
+    def replace_import_name(self, name: str, setting: str, base_dir: str, python_evaluation: PythonEvaluation) -> str:
+        """`name` of a `setting` import in `base_dir` with its variables replaced."""
+        robot_variables, state = self._prepare(base_dir, python_evaluation)
+        return _replace_name(robot_variables, state, name, setting)
+
+    def replace_args(
+        self, args: Tuple[Any, ...], base_dir: str, python_evaluation: PythonEvaluation
+    ) -> Tuple[Any, ...]:
+        """`args` of an import in `base_dir` with their variables replaced; one that can't be replaced stays as
+        written."""
+        robot_variables, _ = self._prepare(base_dir, python_evaluation)
+        return tuple(
+            (
+                robot_variables.replace_string(arg, ignore_errors=True)
+                if isinstance(arg, str) and contains_variable(arg, "$@&%")
+                else arg
+            )
+            for arg in args
+        )
+
+    def check_args(
+        self, args: Tuple[Any, ...], setting: str, base_dir: str, python_evaluation: PythonEvaluation
+    ) -> None:
+        """Raise the error of Robot Framework when the variables of `args` of a `setting` import can't be replaced,
+        as it replaces them before it imports a variable file. Python the analysis doesn't evaluate and a value it
+        doesn't know are reported by the loading process instead."""
+        robot_variables, state = self._prepare(base_dir, python_evaluation)
+        try:
+            robot_variables.replace_list(list(args))
+        except DataError as error:
+            if not state.reported:
+                raise DataError(f"Replacing variables from setting '{setting}' failed: {error}") from None
+
+    def _prepare(self, base_dir: str, python_evaluation: PythonEvaluation) -> Tuple[Any, _PythonEvaluationState]:
+        if self._store is None:
+            self._store = _new_robot_variables(self._working_dir, self._command_line_variables, self._python_evaluation)
+            for variables in self._pending:
+                _add_robot_variables(*self._store, variables)
+            self._pending = []
+
+        robot_variables, state = self._store
+        _update_env(self._working_dir)
+        robot_variables["${CURDIR}"] = str(Path(base_dir).absolute())
+        state.permission = python_evaluation
+        state.reported.clear()
+        return robot_variables, state
 
 
 def _find_import_file(name: str, base_dir: str, file_type: str) -> str:
@@ -3162,16 +3330,24 @@ def get_library_doc(
     command_line_variables: Optional[Dict[str, Optional[Any]]] = None,
     variables: Optional[Dict[str, Optional[Any]]] = None,
     python_evaluation: PythonEvaluation = PythonEvaluation(),
+    import_name: Optional[str] = None,
 ) -> LibraryDoc:
+    """The documentation of a library; `import_name`, when given, is the module or file `name` was found as, which
+    isn't looked up again."""
     with _std_capture() as std_capturer:
-        import_name, robot_variables, state = _find_library_internal(
-            name,
-            working_dir=working_dir,
-            base_dir=base_dir,
-            command_line_variables=command_line_variables,
-            variables=variables,
-            python_evaluation=python_evaluation,
-        )
+        robot_variables: Any = None
+        state: Optional[_PythonEvaluationState] = None
+        if import_name is None:
+            import_name, robot_variables, state = _find_library_internal(
+                name,
+                working_dir=working_dir,
+                base_dir=base_dir,
+                command_line_variables=command_line_variables,
+                variables=variables,
+                python_evaluation=python_evaluation,
+            )
+        else:
+            _update_env(working_dir)
 
         module_spec: Optional[ModuleSpec] = None
         if not is_library_by_path(import_name):
@@ -3260,7 +3436,7 @@ def get_library_doc(
             raise
         except BaseException as e:
             lib = None
-            denied = _denied(state) if state is not None else None
+            denied = _reported_error(state) if state is not None else None
             if denied is not None:
                 # an argument needs Python, which the analysis doesn't evaluate there
                 errors.append(Error(message=str(denied), type_name=type(denied).__qualname__))
@@ -3470,13 +3646,6 @@ def get_library_doc_from_library(
             else:
                 keyword_wrappers = [KeywordWrapper(k, kw_source) for k in lib.keywords]
 
-            def get_args_to_process(libdoc_name: str, kw_name: str) -> Any:
-                result = RUN_KW_REGISTER.get_args_to_process(libdoc_name, kw_name)
-                if result == -1:
-                    return None
-
-                return result
-
             keyword_docs = [
                 (kw_doc, k, _get(lambda: get_docstring_info(kw_doc, k, False)))
                 for kw_doc, k in [(KeywordDocBuilder().build_keyword(k), k) for k in keyword_wrappers]
@@ -3505,8 +3674,6 @@ def get_library_doc_from_library(
                             doc_format=str(lib.doc_format) or ROBOT_DOC_FORMAT,
                             is_error_handler=kw[1].is_error_handler,
                             error_handler_message=kw[1].error_handler_message,
-                            is_registered_run_keyword=RUN_KW_REGISTER.is_run_keyword(libdoc.name, kw[0].name),
-                            args_to_process=get_args_to_process(libdoc.name, kw[0].name),
                             deprecated=kw[0].deprecated,
                             arguments_spec=_get(
                                 lambda: (
@@ -3646,7 +3813,7 @@ def _resolve_args(
     command_line_variables: Optional[Dict[str, Optional[Any]]],
     variables: Optional[Dict[str, Optional[Any]]],
     python_evaluation: PythonEvaluation,
-) -> Tuple[Tuple[Any, ...], Optional[VariableNeedsPythonEvaluation]]:
+) -> Tuple[Tuple[Any, ...], Optional[DataError]]:
     """The arguments with their variables replaced, an argument that can't be replaced as written, and the
     error for an argument that needs Python where it isn't evaluated."""
     robot_variables: Any = None
@@ -3666,7 +3833,7 @@ def _resolve_args(
         else:
             result.append(arg)
 
-    return tuple(result), (_denied(state) if state is not None else None)
+    return tuple(result), (_reported_error(state) if state is not None else None)
 
 
 def resolve_args(
@@ -3699,9 +3866,12 @@ def get_variables_doc(
     command_line_variables: Optional[Dict[str, Optional[Any]]] = None,
     variables: Optional[Dict[str, Optional[Any]]] = None,
     python_evaluation: PythonEvaluation = PythonEvaluation(),
+    import_name: Optional[str] = None,
 ) -> VariablesDoc:
-    """The documentation of a variable file; `args` are the import's arguments as written."""
-    import_name: str = name
+    """The documentation of a variable file; `args` are the import's arguments as written. `import_name`, when given,
+    is the module or file `name` was found as, which isn't looked up again."""
+    found = import_name
+    import_name = name
     stem = Path(name).stem
     module_spec: Optional[ModuleSpec] = None
     source: Optional[str] = None
@@ -3709,10 +3879,14 @@ def get_variables_doc(
         python_import = False
 
         with _std_capture() as std_capturer:
-            import_name = find_variables(
-                name, working_dir, base_dir, command_line_variables, variables, python_evaluation
-            )
-            args, args_denied = (
+            if found is None:
+                import_name = find_variables(
+                    name, working_dir, base_dir, command_line_variables, variables, python_evaluation
+                )
+            else:
+                _update_env(working_dir)
+                import_name = found
+            args, args_reported = (
                 _resolve_args(args, working_dir, base_dir, command_line_variables, variables, python_evaluation)
                 if args
                 else (args, None)
@@ -3920,10 +4094,10 @@ def get_variables_doc(
                     )
                 ]
 
-            if args_denied is not None:
+            if args_reported is not None:
                 # an argument needs Python, which the analysis doesn't evaluate there; it was passed as written
                 libdoc.errors = [
-                    Error(message=str(args_denied), type_name=type(args_denied).__qualname__),
+                    Error(message=str(args_reported), type_name=type(args_reported).__qualname__),
                     *(libdoc.errors or []),
                 ]
 

@@ -110,20 +110,6 @@ RobotCode SHALL NOT use what the analysis cache keeps of a Robot Framework file,
 - **WHEN** the same project is analyzed with `languages = ["de"]` in robot.toml, and the setting is removed before the next run
 - **THEN** the next run reports `Mein Keyword` as not found in the suite, as a run with an empty cache does
 
-### Requirement: A restored semantic model refers to the keywords and imports of the restored namespace
-
-With the semantic-model analysis path enabled, a namespace restored from the namespace disk cache SHALL resolve the keyword calls, imports and template rows of its semantic model to the same keywords and imports as a fresh analysis of the same file state, with their library or resource documentation. The features that read them SHALL answer as for a fresh analysis, also after the file is opened in the editor with unchanged text.
-
-#### Scenario: BuiltIn keyword after a restart
-
-- **WHEN** a suite calls `Log`, its namespace is restored from the cache with the semantic-model path enabled, and the suite is then opened in the editor without changes
-- **THEN** the documentation target at `Log` is `BuiltIn` with the keyword `Log`, as for a fresh analysis
-
-#### Scenario: Library import and a call with its prefix
-
-- **WHEN** a suite imports `Collections` and calls `Collections.Append To List`, and its namespace is restored from the cache with the semantic-model path enabled
-- **THEN** the documentation targets at the import and at the call are those of a fresh analysis
-
 ### Requirement: A namespace is not restored when an import finds another file or none
 
 RobotCode SHALL NOT restore a namespace from the namespace disk cache when one of its imports, resolved with the current Python path and environment variables, finds no file or another file than when the namespace was stored. This holds for resource files and for libraries and variable files imported by path, whatever sets the Python path or the environment variable: a command line option, robot.toml, the editor settings or the shell.
@@ -166,3 +152,31 @@ RobotCode SHALL NOT restore a namespace from the namespace disk cache when an en
 
 - **WHEN** a test sets `VAR    ${NAME_%{SUFFIX}}    value` and logs `${NAME_a}`, a run with `SUFFIX` set to `a` stores the suite's namespace, and `SUFFIX` is set to `b` before the next run
 - **THEN** the next run reports `${NAME_a}` as not found
+
+### Requirement: A cached namespace does not grow with the unused variables of its imports
+
+With the semantic-model analysis path enabled, the namespace disk cache entry of a file SHALL NOT grow with the variables that its imports define, directly or through other resource files, as long as the file does not use them.
+
+#### Scenario: Resource file with more variables
+
+- **WHEN** a suite imports a resource file whose Variables section grows from 10 to 1,000 variables that the suite does not use, and the suite is analyzed with an empty cache before and after
+- **THEN** the namespace cache entry of the suite grows by less than 10 KB
+
+### Requirement: Features of a file opened after a restart answer as for a fresh analysis
+
+With the semantic-model analysis path enabled, the features of a file whose namespace was restored from the namespace disk cache SHALL answer as for a fresh analysis of the same file state, also after the file is opened in the editor with unchanged text.
+
+#### Scenario: BuiltIn keyword after a restart
+
+- **WHEN** a suite calls `Log`, its namespace is restored from the cache with the semantic-model path enabled, and the suite is then opened in the editor without changes
+- **THEN** the documentation target at `Log` is `BuiltIn` with the keyword `Log`, as for a fresh analysis
+
+#### Scenario: Library import and a call with its prefix
+
+- **WHEN** a suite imports `Collections` and calls `Collections.Append To List`, and its namespace is restored from the cache with the semantic-model path enabled
+- **THEN** the documentation targets at the import and at the call are those of a fresh analysis
+
+#### Scenario: Variable of a resource file after a restart
+
+- **WHEN** a suite uses `${FROM_RESOURCE}`, which an imported resource file defines, its namespace is restored from the cache with the semantic-model path enabled, and the suite is then opened in the editor without changes
+- **THEN** the debug expression at `FROM_RESOURCE` is `${FROM_RESOURCE}`, as for a fresh analysis

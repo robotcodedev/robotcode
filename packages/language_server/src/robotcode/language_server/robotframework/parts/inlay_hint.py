@@ -80,12 +80,12 @@ class RobotInlayHintProtocolPart(RobotLanguageServerProtocolPart, ModelHelper):
         if config is None or (not config.parameter_names and not config.namespaces):
             return None
 
-        namespace = self.parent.documents_cache.get_namespace(document)
+        namespace = self.parent.documents_cache.get_namespace_with_semantic_model(document)
+        semantic_model = namespace.semantic_model
 
         # Tier 2 model-based path — used when the experimental SemanticAnalyzer
         # is enabled (semantic_model is populated). Falls back to the legacy
         # ModelHelper-based path otherwise.
-        semantic_model = namespace.semantic_model
         if semantic_model is not None:
             return self._collect_from_model(document, range, namespace, semantic_model, config)
 
@@ -247,8 +247,7 @@ class RobotInlayHintProtocolPart(RobotLanguageServerProtocolPart, ModelHelper):
                     positional, _ = kw_doc.arguments_spec.resolve(
                         arg_values,
                         None,
-                        resolve_variables_until=kw_doc.args_to_process,
-                        resolve_named=not kw_doc.is_any_run_keyword(),
+                        resolve_named=not kw_doc.gets_arguments_unresolved(),
                         validate=False,
                     )
                 except DataError:
@@ -367,8 +366,7 @@ class RobotInlayHintProtocolPart(RobotLanguageServerProtocolPart, ModelHelper):
                     positional, _ = kw_doc.arguments_spec.resolve(
                         [a.value for a in arguments],
                         None,
-                        resolve_variables_until=kw_doc.args_to_process,
-                        resolve_named=not kw_doc.is_any_run_keyword(),
+                        resolve_named=not kw_doc.gets_arguments_unresolved(),
                         validate=False,
                     )
                 except DataError:

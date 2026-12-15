@@ -415,30 +415,6 @@ def test_every_non_root_node_has_a_parent(analyzer_factory: AnalyzerFactory) -> 
     visit(model.root)
 
 
-def test_parent_pointers_survive_pickle(analyzer_factory: AnalyzerFactory) -> None:
-    """Pickle handles the parent cycle natively via the memo table — after
-    unpickling the parent chain must still be intact."""
-    import pickle
-
-    text = "*** Test Cases ***\nT\n    FOR    ${i}    IN RANGE    3\n        Log    ${i}\n    END\n"
-    result = analyzer_factory(text)
-    model = _model(result)
-
-    blob = pickle.dumps(model)
-    restored: SemanticModel = pickle.loads(blob)
-    assert restored.root is not None
-
-    restored_kw = _first_statement_of_kind(restored, NodeKind.KEYWORD_CALL)
-    chain_kinds = [n.kind for n in SemanticModel.path_from_root(restored_kw)]
-    assert chain_kinds == [
-        NodeKind.FILE,
-        NodeKind.TESTCASE_SECTION,
-        NodeKind.TESTCASE,
-        NodeKind.FOR,
-        NodeKind.KEYWORD_CALL,
-    ]
-
-
 # ---------------------------------------------------------------------------
 # Type sanity: parent is typed as SemanticNode (not SemanticBlock) so it can
 # also point at a Statement (RunKeyword inner_calls case).

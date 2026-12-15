@@ -110,7 +110,7 @@ def _open(protocol: Any, text: str) -> Any:
     path = Path(files, f"suite_{next(_file_counter)}.robot")
     path.write_text(text, encoding="utf-8")
     document = lsp.documents.get_or_open_document(path, "robotframework")
-    assert (lsp.documents_cache.get_namespace(document).semantic_model is not None) == semantic_model
+    assert (lsp.documents_cache.get_semantic_model(document) is not None) == semantic_model
     return document
 
 

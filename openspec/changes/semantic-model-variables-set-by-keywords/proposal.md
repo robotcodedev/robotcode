@@ -26,7 +26,7 @@ _None._
 
 ## Impact
 
-- **Prerequisite (hard gate)**: `semantic-model-cleanup` is archived, and with it `semantic-model-feature-tests`, whose fix RK1 stops the model from looking up `\${name}` and `$name` as keyword names. `semantic-model-variables-at-cursor` is archived as well: its decision D6 makes `VAR` variables of every scope visible after their line in their test or keyword, and this change extends that to the five keywords and adds the visibility in other tests and keywords for both.
+- **Prerequisite (hard gate)**: `semantic-model-cleanup` is archived, and with it `semantic-model-feature-tests`. Since `semantic-model-keywords-that-run-keywords`, the model no longer looks up `\${name}` and `$name` as keyword names. `semantic-model-variables-at-cursor` is archived as well: its decision D6 makes `VAR` variables of every scope visible after their line in their test or keyword, and this change extends that to the five keywords and adds the visibility in other tests and keywords for both.
 - **Code**:
   - the `SemanticAnalyzer` (`analyzer.py`, `model.py`): definitions for the five BuiltIn keywords, their visibility and the model's lookup;
   - `library_doc.py`: a user keyword's documentation records the variables its body sets with test, suite or global scope;

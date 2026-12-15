@@ -2598,8 +2598,7 @@ class CompletionCollector(ModelHelper):
                 positional, named = keyword_doc.arguments_spec.resolve(
                     [a.value for a in [t for t in tokens if t.type == Token.ARGUMENT]],
                     None,
-                    resolve_variables_until=keyword_doc.args_to_process,
-                    resolve_named=not keyword_doc.is_any_run_keyword(),
+                    resolve_named=not keyword_doc.gets_arguments_unresolved(),
                     validate=False,
                 )
 

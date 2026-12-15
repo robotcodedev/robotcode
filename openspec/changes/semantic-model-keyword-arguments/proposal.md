@@ -8,13 +8,13 @@ Inlay hints, signature help and the named-argument tokens each decide on their o
 
 - **One mapping of arguments to parameters**, following Robot Framework's own resolver of the installed version and used by inlay hints, signature help and the semantic tokens:
   - the name of a positional-only parameter does not make an argument named;
-  - no argument of a keyword registered as a run keyword counts as named;
+  - no argument of a BuiltIn Run Keyword variant or a BuiltIn keyword whose arguments Robot Framework passes unresolved counts as named;
   - only a dictionary expansion `&{…}`, also with item access, makes the following arguments named; from a list expansion `@{…}` on, the positions are unknown;
   - a name written with variables counts with their values when these are known before the run.
 - **Inlay hint labels**: a positional-only parameter shows its name without `=` (`⟨a⟩1`); of the arguments of a variable-length parameter only the first gets a hint, without `=` (`⟨*messages⟩a    b    c`). Reserved words before Robot Framework 7.0 get no hints.
 - **Signature help after a name**: a tab after a keyword or import name counts like two spaces.
 - **Template data rows** get the parameter hints, the signature help and the named-argument tokens of the template keyword. A template name that resolves only with the values of its first data row is rendered like a keyword.
-- **Keywords that run keywords**: the inner calls get the hints and the signature of the inner keyword. Every keyword that runs keywords is rendered like the BuiltIn Run Keyword variants, also keyword-typed ones (Robot Framework 7.4 and newer) and registered ones. A keyword name taken from a variable, in a setup, teardown or inner call, gets a `variable` token.
+- **Keywords that run keywords**: the inner calls get the hints and the signature of the inner keyword. Every keyword that runs keywords is rendered like the BuiltIn Run Keyword variants, also keyword-typed ones (Robot Framework 7.4 and newer). A keyword name taken from a variable, in a setup, teardown or inner call, gets a `variable` token.
 - **`Import Library`** gets the parameter hints and the signature of the imported library's `__init__`, like a Library import.
 
 ## Capabilities

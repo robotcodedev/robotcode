@@ -8,7 +8,7 @@ The SemanticModel is the analysis path by default: the flag that selects it defa
 
 ### Requirement: A cross-feature parity harness gates the switch
 
-Before the flag default is changed, a Level-D fixture SHALL run the LSP snapshot/regtest suites under both flag states and assert identical output across all LSP features and diagnostics, except the differences their specs record, and a Level-E benchmark suite (`test_analyzer_performance.py`) SHALL assert the design document's budgets: `SemanticAnalyzer` overhead ≤ 30% vs `NamespaceAnalyzer`, `SemanticModel` ≤ 500 KB per file, pickle round-trip + `resolve_references()` ≤ 50 ms per file.
+Before the flag default is changed, a Level-D fixture SHALL run the LSP snapshot/regtest suites under both flag states and assert identical output across all LSP features and diagnostics, except the differences their specs record, and a Level-E benchmark suite (`test_analyzer_performance.py`) SHALL assert that the `SemanticAnalyzer` is at most 30% slower than the `NamespaceAnalyzer`.
 
 #### Scenario: Harness proves cross-feature parity with the flag still opt-in
 
@@ -18,7 +18,7 @@ Before the flag default is changed, a Level-D fixture SHALL run the LSP snapshot
 #### Scenario: Performance budget is enforced before the flip
 
 - **WHEN** `test_analyzer_performance.py` runs
-- **THEN** it fails if any of the three budgets (overhead, memory, serialization) is exceeded, blocking the default flip
+- **THEN** it fails if the `SemanticAnalyzer` is more than 30% slower than the `NamespaceAnalyzer`, blocking the default flip
 
 ### Requirement: The SemanticModel is the default analysis path
 

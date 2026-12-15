@@ -67,8 +67,7 @@ def _tokens(protocol: Any, text: str) -> List[List[SemToken]]:
     path = Path(files, f"test_{next(_file_counter)}.robot")
     path.write_text(text, encoding="utf-8")
     document = lsp.documents.get_or_open_document(path, "robotframework")
-    namespace = lsp.documents_cache.get_namespace(document)
-    assert (namespace.semantic_model is not None) == semantic_model
+    assert (lsp.documents_cache.get_semantic_model(document) is not None) == semantic_model
 
     result = lsp.robot_semantic_tokens.collect_full(lsp.robot_semantic_tokens, document)
     types = lsp.semantic_tokens.token_types

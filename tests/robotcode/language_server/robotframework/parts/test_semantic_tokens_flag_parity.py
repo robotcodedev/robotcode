@@ -42,6 +42,7 @@ base_path = root_path / "tests"
 
 
 async def _make_protocol(
+    storage: Path,
     experimental_settings: dict[str, Any] | None = None,
 ) -> RobotLanguageServerProtocol:
     """Create and initialize a RobotLanguageServerProtocol."""
@@ -60,7 +61,7 @@ async def _make_protocol(
         root_uri=root_path.as_uri(),
         workspace_folders=[WorkspaceFolder(name="test workspace", uri=root_path.as_uri())],
         client_info=InitializeParamsClientInfoType(name="TestClient", version="1.0.0"),
-        initialization_options={"python_path": ["./lib", "./resources"]},
+        initialization_options={"python_path": ["./lib", "./resources"], "storageUri": storage.as_uri()},
     )
 
     settings: dict[str, Any] = {
@@ -91,10 +92,10 @@ async def _make_protocol(
 
 
 @pytest.fixture(scope="module")
-async def protocol_old() -> AsyncIterable[RobotLanguageServerProtocol]:
+async def protocol_old(data_cache_storage: Path) -> AsyncIterable[RobotLanguageServerProtocol]:
     """Protocol with semantic model OFF (default)."""
     logging.warning("Starting protocol_old (flag OFF)")
-    protocol = await _make_protocol()
+    protocol = await _make_protocol(data_cache_storage)
     try:
         yield protocol
     finally:
@@ -102,10 +103,10 @@ async def protocol_old() -> AsyncIterable[RobotLanguageServerProtocol]:
 
 
 @pytest.fixture(scope="module")
-async def protocol_new() -> AsyncIterable[RobotLanguageServerProtocol]:
+async def protocol_new(data_cache_storage: Path) -> AsyncIterable[RobotLanguageServerProtocol]:
     """Protocol with semantic model ON."""
     logging.warning("Starting protocol_new (flag ON)")
-    protocol = await _make_protocol(experimental_settings={"semantic_model": True})
+    protocol = await _make_protocol(data_cache_storage, experimental_settings={"semantic_model": True})
     try:
         # Vacuity guard: the entire value of this suite is "green means parity".
         # If the flag never reaches the server, the model path stays inactive and
@@ -113,10 +114,9 @@ async def protocol_new() -> AsyncIterable[RobotLanguageServerProtocol]:
         # populated for an opened document so a silent fallback can never masquerade
         # as passing comparisons.
         guard_doc = protocol.documents.get_or_open_document(_ROBOT_FILES[0], "robotframework")
-        guard_namespace = protocol.documents_cache.get_namespace(guard_doc)
-        assert guard_namespace.semantic_model is not None, (
+        assert protocol.documents_cache.get_semantic_model(guard_doc) is not None, (
             "semantic model feature flag did not reach the server: "
-            "namespace.semantic_model is None on the flag-on protocol"
+            "get_semantic_model() returns None on the flag-on protocol"
         )
         yield protocol
     finally:

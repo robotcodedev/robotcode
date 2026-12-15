@@ -28,7 +28,7 @@ The keyword of a setup or teardown setting SHALL be rendered like a keyword call
 
 ### Requirement: Named arguments
 
-When the keyword resolves and the name before `=` is a parameter that takes a name, or the keyword accepts free named arguments, the name SHALL get a `namedArgument` token and `=` an `operator` token; the value gets no token except variables. It SHALL NOT be split for an unresolved keyword, an escaped `\=`, a name that contains a variable and the own arguments of a registered run keyword. In template data rows, the name and `=` of such a cell SHALL get these tokens too, for the template keyword.
+When the keyword resolves and the name before `=` is a parameter that takes a name, or the keyword accepts free named arguments, the name SHALL get a `namedArgument` token and `=` an `operator` token; the value gets no token except variables. It SHALL NOT be split for an unresolved keyword, an escaped `\=`, a name that contains a variable and the own arguments of a BuiltIn Run Keyword variant or a BuiltIn keyword whose arguments Robot Framework passes unresolved. In template data rows, the name and `=` of such a cell SHALL get these tokens too, for the template keyword.
 
 #### Scenario: Named argument
 - **WHEN** a test contains `Log    msg    level=WARN`
@@ -52,7 +52,7 @@ When the keyword resolves and the name before `=` is a parameter that takes a na
 
 ### Requirement: Run Keyword variants
 
-For a keyword that runs other keywords, a BuiltIn Run Keyword variant, a keyword with `KeywordName` arguments (7.4 and newer) or a run keyword another library registers, the outer keyword SHALL be rendered like a call and the inner keyword like one with `keywordCallInner`; its arguments like call arguments, recursively. An inner keyword name from a variable SHALL get only a `variable` token for the name. Conditions, counts, timeouts and expected errors get no tokens except variables.
+For a keyword that runs other keywords, a BuiltIn Run Keyword variant or a keyword with `KeywordName` arguments (7.4 and newer), the outer keyword SHALL be rendered like a call and the inner keyword like one with `keywordCallInner`; its arguments like call arguments, recursively. An inner keyword name from a variable SHALL get only a `variable` token for the name. Conditions, counts, timeouts and expected errors get no tokens except variables.
 
 #### Scenario: Inner keyword with a prefix and a named argument
 - **WHEN** a test contains `Run Keyword    BuiltIn.Log    a    level=WARN`
@@ -68,10 +68,6 @@ For a keyword that runs other keywords, a BuiltIn Run Keyword variant, a keyword
 
 #### Scenario: Keyword-typed arguments
 - **WHEN** a library keyword `Run It` takes `name: KeywordName, *args: KeywordArgument` and a test contains `Run It    Log    x`, on Robot Framework 7.4 or newer
-- **THEN** `Log` gets a `keywordCallInner` token with `builtin`
-
-#### Scenario: Registered run keyword
-- **WHEN** a library registers its keyword `Run Twice`, which takes `(name, *args)`, as a run keyword whose first argument is the keyword name, and a test contains `Run Twice    Log    x`
 - **THEN** `Log` gets a `keywordCallInner` token with `builtin`
 
 #### Scenario: Inner keyword from a variable

@@ -26,9 +26,9 @@
 ## 5. Migrate the Namespace scope API off ScopeTree
 
 - [ ] 5.1 `SemanticModel.get_variables_at()` takes the column like `find_variable()` and keeps the precedence of `ScopeTree` (local, command line, own, imported, built-in); add the comparison test of design D2 (`find_variable`, `get_variable_matchers`, `get_resolvable_variables` on `ScopeTree` and on the model at positions over the LSP test data); verify it is green on all RF versions
-- [ ] 5.2 `Namespace.find_variable` → `model.find_variable`; `get_variable_matchers` → `model.get_variables_at`
+- [ ] 5.2 Decide the question of design D2 for namespaces without a model and update the requirement "The Namespace scope API delegates to the SemanticModel" to it; then `Namespace.find_variable` → `model.find_variable`; `get_variable_matchers` → `model.get_variables_at`
 - [ ] 5.3 `get_resolvable_variables` → `model.get_variables_at` + port the resolution step; unit-test it against pre-change behavior
-- [ ] 5.4 The `SemanticAnalyzer` stops calling `ScopeTreeBuilder`; remove `AnalyzerResult.scope_tree` and the `local_scopes` field from `NamespaceData`; verify `from_data()` no longer reconstructs a `ScopeTree`; delete `scope_tree.py` and the comparison test of 5.1
+- [ ] 5.4 The `SemanticAnalyzer` stops calling `ScopeTreeBuilder`; remove `AnalyzerResult.scope_tree` and the `local_scopes` field from `NamespaceData`, unless namespaces without a model still need them (design D2, `semantic-model-on-demand`); verify `from_data()` no longer reconstructs a `ScopeTree`; delete `scope_tree.py` and the comparison test of 5.1
 
 ## 6. Final check
 

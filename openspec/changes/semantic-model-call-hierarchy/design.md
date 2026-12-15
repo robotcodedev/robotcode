@@ -4,7 +4,7 @@
 
 The LSP call-hierarchy types are already generated in `core/lsp/types.py`; only handlers are missing. The design document's Phase 5.1 sketches both directions directly against the model:
 
-- **Outgoing**: for a keyword/test definition, iterate the `KeywordCallStatement`s in its body (plus `RunKeywordCallStatement.inner_calls`), each with a pre-resolved `keyword_doc`, and emit one `CallHierarchyOutgoingCall` per callee with the KEYWORD-token ranges as `from_ranges`.
+- **Outgoing**: for a keyword/test definition, iterate the `KeywordCallStatement`s in its body (plus `RunKeywordCallStatement.inner_calls`), each with a pre-resolved `keyword_doc`, and emit one `CallHierarchyOutgoingCall` per callee with the KEYWORD-token ranges as `from_ranges`. Since `semantic-model-on-demand`, only documents open in the editor keep their model; for a definition in another file the body walk gets the model from `DocumentsCacheHelper.get_semantic_model()`, one analysis of that file.
 - **Incoming**: for a keyword, find every `KeywordCallStatement` across workspace models whose `keyword_doc` matches, and emit one `CallHierarchyIncomingCall` per caller definition. The already-aggregated `keyword_references` dict provides the same call-site set without re-scanning.
 
 ## Goals / Non-Goals

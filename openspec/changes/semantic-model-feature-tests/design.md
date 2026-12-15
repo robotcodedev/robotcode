@@ -32,7 +32,7 @@ The test session shares one language server on `tests/.../parts/data`. `open_tem
 
 **Non-Goals:**
 - No change to the legacy path: `NamespaceAnalyzer`, `ModelHelper`, `KeywordTokenAnalyzer` and the `else` branches keep their bugs.
-- No fixes in code without a model branch. That code is Surround, Extract Keyword, Disable for this line, Create local and suite variable, Add argument, the UTF-16 conversion of code action ranges and the number of selection range results. Its fixes come as small changes of their own.
+- No fixes in code without a model branch. That code is Surround, Extract Keyword, Disable for this line, Create local and suite variable, Add argument, the UTF-16 conversion of code action ranges and the number of selection range results. Disable for this line belongs to `disable-diagnostic-for-line`, the rest to `code-action-and-selection-range-fixes`, which can come at any time and is archived after this change, because its deltas extend the capabilities this change creates.
 - No behavior that is decided to change after the cleanup, and no behavior that is still missing (D2).
 - No Level-D fixture and no flip of the default; both are `semantic-model-switchover`.
 - No tests of the legacy path.
@@ -44,8 +44,7 @@ The test session shares one language server on `tests/.../parts/data`. `open_tem
 - **Modules:** one module per feature next to the existing ones:
   - `test_semantic_tokens_rules.py`, `test_inlay_hint_rules.py`, `test_signature_help_rules.py`;
   - `test_selection_range_rules.py`, `test_inline_value_rules.py`, `test_debug_expressions_rules.py`;
-  - `test_code_action_quick_fixes_rules.py`, `test_code_action_refactor_rules.py`;
-  - `test_keywords_that_run_keywords_rules.py`, which reads the diagnostics of the namespace.
+  - `test_code_action_quick_fixes_rules.py`, `test_code_action_refactor_rules.py`.
 
   The documentation actions get their new scenarios in `test_documentation_target.py`.
 - **One test per scenario**, named after it. A Robot Framework version in a scenario becomes a skip marker on `RF_VERSION`, so `hatch run test:test` runs each test on every version where it applies.
@@ -55,7 +54,7 @@ The test session shares one language server on `tests/.../parts/data`. `open_tem
   - the request `robot/debugging/getEvaluatableExpression`.
 
   The tests do not call `_collect_from_model` or other helpers of the model branch, so they stay unchanged when the cleanup collapses the branches.
-- **A language server with the model on.** One session-scoped server runs on a temporary workspace, with the model switched on in the editor settings as in `test_semantic_tokens_variables.py`. A fixture writes the files of a test, its suite and any Python library or resource it needs, into a directory of the test's own inside that workspace. It opens the suite, checks that its namespace has a `SemanticModel` and closes the documents afterwards.
+- **A language server with the model on.** One session-scoped server runs on a temporary workspace, with the model switched on in the editor settings as in `test_semantic_tokens_variables.py`. A fixture writes the files of a test, its suite and any Python library or resource it needs, into a directory of the test's own inside that workspace. It opens the suite, checks with `DocumentsCacheHelper.get_semantic_model()` that the suite has a `SemanticModel` (since `semantic-model-on-demand`, the namespace of a document that is not open in the editor keeps none) and closes the documents afterwards.
   - The files are inside the workspace because inlay hints need a workspace folder.
   - One server serves all modules, as with the shared `protocol` fixture, instead of one start per module.
   - The check that the model is on is the vacuity guard: without it, a test could pass on the legacy path.
@@ -86,15 +85,17 @@ The specs pin the behavior that is right today or after the fixes of D4. The sce
   - Disable for this line, which belongs to `disable-diagnostic-for-line`;
   - the code without a model branch.
 
+The first two groups are planned as changes after the cleanup: `semantic-model-keyword-arguments` (parameter names, the separator width, template rows, inner calls, `Import Library`, keyword names from variables), `semantic-model-variables-at-cursor` (selection ranges, inline values, debug expressions, `$var` in expressions, item and attribute access), `semantic-model-tokens-and-code-actions` (the other token rules and the documentation targets) and `semantic-model-variables-set-by-keywords` (variables with a scope other than local).
+
 Where a rule touches one of these, the scenario uses a case that does not. For example, the inlay hint scenarios use keywords without positional-only parameters, and the inline value scenarios stop on single-line statements.
 
 ### D3: Specs by feature, not by analysis path
 
-The tokens other than variable names extend `semantic-highlighting`, which already holds the variable tokens of both paths. Each other feature gets a capability named after it: `inlay-hints`, `signature-help`, `selection-ranges`, `inline-values`, `debug-expressions`, `code-action-quick-fixes` and `code-action-refactorings`. Which arguments the analysis takes as keyword names gets `keywords-that-run-keywords`; `semantic-model-keyword-arguments` extends it later. The documentation actions stay in `vscode-documentation-viewer` and `semantic-model-hover`. Each spec states that its rules hold for the semantic-model path. Where the model path answers differently from the legacy path, a requirement "Differences from the legacy path" names each case (D5).
+The tokens other than variable names extend `semantic-highlighting`, which already holds the variable tokens of both paths. Each other feature gets a capability named after it: `inlay-hints`, `signature-help`, `selection-ranges`, `inline-values`, `debug-expressions`, `code-action-quick-fixes` and `code-action-refactorings`. The documentation actions stay in `vscode-documentation-viewer` and `semantic-model-hover`. Each spec states that its rules hold for the semantic-model path. Where the model path answers differently from the legacy path, a requirement "Differences from the legacy path" names each case (D5).
 
 *Alternative considered:* one capability for all features on the model path. Rejected: after the cleanup the model path is the only one, and the rules belong to the features.
 
-### D4: The 29 regressions are fixed in the model path only
+### D4: The 28 regressions are fixed in the model path only
 
 Each fix changes the analyzer (`semantic_analyzer/`) or the model branch of a feature, never the legacy path, and comes with the scenario tests that pass with the fix and fail without it. Afterwards the model path answers like the legacy path at these places, except for QF3, QF4 and ST26, which go beyond it (D5), so the comparison tests stay green. The labels are used in tasks.md.
 
@@ -126,7 +127,6 @@ Single fixes:
 | ST22 | `start=`, `mode=` and `fill=` of FOR and `on_limit=` and `on_limit_message=` of WHILE get the option token only where Robot Framework reads them as options; before 6.1, RF rejects the two WHILE options. |
 | ST23 | An invalid section header gets one `header` token from Robot Framework 6.1 on. |
 | ST26 | `${a}=` without a keyword gets one `variable` token. |
-| RK1 | BuiltIn keywords that Robot Framework registers in its run-keyword register only to pass their arguments unresolved run no keyword for the analysis. Today `_analyze_run_keyword` (strategy REGISTERED) looks up their argument at `args_to_process` as a keyword. The result is a false `KeywordNotFound` for `Log Many    hello`, `Comment`, `Create Dictionary    a=1`, `Set Variable If`, `Pass Execution If`, `Return From Keyword`, `Import Library` and the variable keywords with an escaped name, on every version; the LSP test data has one case (`variables.robot`, `Pass Execution If    $asd    hello`). For BuiltIn, the list of its Run Keyword variants decides; the register stays the source for other libraries. |
 
 *Alternative considered:* ship the regressions as known differences and fix them after the cleanup. Rejected: the switchover would give them to every user, and the fixes are small.
 
@@ -160,10 +160,9 @@ The setup keyword from a variable stays a `keywordCall`: the model renders it li
 ### D6: Order and gate
 
 1. The fixture.
-2. RK1, because its false errors reach every user with the model on.
-3. The features that the cleanup leaves without any test: inlay hints, selection ranges, inline values and debug expressions.
-4. Signature help and the code actions.
-5. The semantic tokens, which already have recordings and the variable tests.
+2. The features that the cleanup leaves without any test: inlay hints, selection ranges, inline values and debug expressions.
+3. Signature help and the code actions.
+4. The semantic tokens, which already have recordings and the variable tests.
 
 Within a feature, the tests of the rules that hold today come first and pass at once; then each fix follows with its scenario tests. This change is a hard prerequisite of `semantic-model-switchover` and `semantic-model-cleanup` (D7).
 
@@ -172,7 +171,7 @@ Within a feature, the tests of the rules that hold today come first and pass at 
 - **`semantic-model-switchover`:**
   - Its gate (task 1.1) also requires this change.
   - The Level-D fixture accepts the differences of D5 where its suites meet them. Its signature help and documentation action recordings run with the model on for the first time there.
-  - The Level-D fixture also compares the diagnostics of every file of the LSP test data on both paths. No test compares them today, which is how RK1 went unseen.
+  - The Level-D fixture also compares the diagnostics of every file of the LSP test data on both paths. No test compares them today, which is how the false `KeywordNotFound` that `semantic-model-keywords-that-run-keywords` fixes went unseen.
 - **`semantic-model-cleanup`:**
   - Its gate (task 1.1) also requires this change.
   - The list of main specs it changes gets `inlay-hints`, `signature-help`, `code-action-quick-fixes` and `code-action-refactorings`. Their "Differences from the legacy path" requirements are removed together with the tests of D5. `semantic-highlighting` and `vscode-documentation-viewer` are on the list already.
@@ -181,12 +180,12 @@ Within a feature, the tests of the rules that hold today come first and pass at 
   - An import name with escapes, such as `.\\res.resource`, is one `namespace` token on the model path. The legacy path sends `escape` tokens.
   - Variables in documentation get no token, although Robot Framework resolves them; in metadata they get one.
 - **`variables-import-signature`:** before Robot Framework 7.0, `b=2` in `Variables    vars.py    a    b=2` gets a `namedArgument` token on both paths, although variable files take named arguments only from 7.0 on.
-- **`semantic-model-keyword-arguments`:** a keyword in Robot Framework's run-keyword register does not always run keywords. For BuiltIn, only its Run Keyword variants do (RK1). Every keyword in the register still gets its arguments without named-argument resolution.
+- **`semantic-model-keyword-arguments`:** what it needs to know about keywords in Robot Framework's run-keyword register, `semantic-model-keywords-that-run-keywords` writes into its plan.
 - **`disable-diagnostic-for-line`:** besides `robotcode.discover`, the diagnostics `KeywordNotUsed` and `VariableNotUsed` also have a source that starts with `robotcode.`, namely `robotcode.diagnostics`.
 
 ## Risks / Trade-offs
 
-- **[Rules from probes are wrong on a version or format that was not probed]** Not probed were Robot Framework 7.1 and 7.4 for some features, the tab and pipe formats, CRLF, characters outside the BMP, and `.resource` and `__init__.robot` files. → Every test runs on all versions in `hatch run test:test`. A scenario that fails on one version is checked against Robot Framework itself before the test or the spec changes; unclear cases are decided with the user.
+- **[Rules from probes are wrong on a version or format that was not probed]** Not probed were Robot Framework 7.1 and 7.4 for some features, the tab and pipe formats, CRLF, characters outside the BMP, `.resource` and `__init__.robot` files, and Markdown suites, which came after the review (Robot Framework 7.5.1 and newer). → Every test runs on all versions in `hatch run test:test`. A scenario that fails on one version is checked against Robot Framework itself before the test or the spec changes; unclear cases are decided with the user.
 - **[A fix in the analyzer changes other features]** For example, empty argument tokens (IH5, SH4) are also seen by the semantic tokens, hover and the argument checks. → After each fix, the full matrix and the comparison suites run.
 - **[The handler tests are slower than unit tests]** → One server for all modules, small files, no workspace scan per test.
 - **[Level-D finds more differences in recordings that never ran with the model]** → The switchover decides them like the cases of D5. The tests of this change show which rule each one touches.

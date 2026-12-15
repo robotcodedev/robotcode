@@ -266,14 +266,14 @@ class RobotCodeActionDocumentationProtocolPart(RobotLanguageServerProtocolPart, 
 
     def target_at(self, document: TextDocument, range: Range) -> Optional[DocumentationTarget]:
         """What the documentation actions document at `range`, or `None` where they are not offered."""
-        namespace = self.parent.documents_cache.get_namespace(document)
+        namespace = self.parent.documents_cache.get_namespace_with_semantic_model(document)
+        semantic_model = namespace.semantic_model
 
         # Tier 2 model-based path — used when the experimental SemanticAnalyzer
         # is enabled. Reads everything off the SemanticModel: statement kind
         # via `model.statement_at()`, the pre-resolved `keyword_doc`, the
         # `import_name`, and SemanticTokens for cursor-position checks. No
         # `find_keyword`, no AST walk.
-        semantic_model = namespace.semantic_model
         if semantic_model is not None:
             return self._target_at_from_model(document, range, namespace, semantic_model)
 
@@ -661,7 +661,7 @@ class RobotCodeActionDocumentationProtocolPart(RobotLanguageServerProtocolPart, 
             except ValueError:
                 pass
 
-        base_url = f"http://localhost:{self.parent.http_server.port}"
+        base_url = self.parent.http_server.base_url
         params = urllib.parse.urlencode(
             {
                 "name": target.name,
@@ -682,6 +682,6 @@ class RobotCodeActionDocumentationProtocolPart(RobotLanguageServerProtocolPart, 
         if folder:
             path = real_uri.to_path().relative_to(folder.uri.to_path())
 
-            return f"http://localhost:{self.parent.http_server.port}/{path.as_posix()}"
+            return f"{self.parent.http_server.base_url}/{path.as_posix()}"
 
         return None
