@@ -19,6 +19,7 @@ from robotcode.robot.language_definitions import ROBOTFRAMEWORK_LANGUAGE_ID
 from ...common.parts.diagnostics import DiagnosticsCollectType, DiagnosticsResult
 from ..configuration import RoboCopConfig
 from .protocol_part import RobotLanguageServerProtocolPart
+from .robocop_helper import robocop_path_excluded
 
 if TYPE_CHECKING:
     from robocop.linter.runner import RobocopLinter
@@ -84,7 +85,11 @@ class RobotRoboCopDiagnosticsProtocolPart(RobotLanguageServerProtocolPart):
 
         linter = self.get_linter(workspace_folder)
 
-        config = linter.config_manager.get_config_for_source_file(document.uri.to_path())
+        source = document.uri.to_path()
+        config = linter.config_manager.get_config_for_source_file(source)
+        if robocop_path_excluded(config, source):
+            return []
+
         diagnostics = self.run_check(linter, document, config)
 
         return [

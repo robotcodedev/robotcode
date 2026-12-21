@@ -15,6 +15,7 @@ from robotcode.robot.language_definitions import ROBOTFRAMEWORK_LANGUAGE_ID
 
 from ..configuration import RoboCopConfig
 from .protocol_part import RobotLanguageServerProtocolPart
+from .robocop_helper import robocop_path_excluded
 
 if TYPE_CHECKING:
     from robocop.formatter.runner import RobocopFormatter
@@ -81,7 +82,10 @@ class RobotFormattingProtocolPart(RobotLanguageServerProtocolPart):
 
         config_manager = self.parent.robocop_helper.get_config_manager(workspace_folder)
 
-        config = config_manager.get_config_for_source_file(document.uri.to_path())
+        source = document.uri.to_path()
+        config = config_manager.get_config_for_source_file(source)
+        if robocop_path_excluded(config, source):
+            return None
 
         if range is not None:
             config.formatter.start_line = range.start.line + 1
