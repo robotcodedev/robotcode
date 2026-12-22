@@ -30,12 +30,12 @@ See proposal.md for the problem. Verified facts (2026-12-14):
   - *REPL.* `robotcode-repl` depends on `robotcode-runner` → `robotcode-robot`, not on `robotcode-analyze`. `history_path()` calls `find_project_root()` without arguments, so it ignores `--root`, `--config` and `--no-vcs`, and it reads no configuration.
 - **Tool sections.**
   - *Reading.* `load_config_from_path` reads `[tool.<name>]` of every configuration file (`robot.toml`, `.robot.toml`, and the top level of `pyproject.toml`) for each class in `extra_tools`. It merges the sections with `add_options` and replaces `RobotConfig.tool` with the typed sections; any other `[tool.*]` section is dropped.
-  - *The `config` commands.* `robotcode config show` and `config info` (`src/robotcode/cli/commands/config.py`) take the classes from the plugin hook `register_tool_config_classes`. Only `robotcode-analyze` registers one.
-  - *Docs.* The JSON schema script (`scripts/create_robot_toml_json_schema.py`) and the configuration reference script (`scripts/create_config_doc.py`) list `robotcode-analyze` by hand.
-- **The `analyze-config-in-robot` change** (planned, 0 of 11 tasks) plans:
-  - a dictionary `BUILTIN_TOOL_CONFIG_CLASSES` in `loader.py`,
-  - its merging with the registered classes in `config show`/`info`,
-  - the same four loading places to use it.
+  - *One section alone.* `load_config_from_path(RobotCodeConfig, *config_files, pyproject_toml_tool_name="robotcode", robot_toml_tool_name="robotcode")` reads only `[tool.robotcode]` of each file. Checked in the scratchpad with the files from `get_config_files`:
+    - the user's `robot.toml`, `pyproject.toml`, `robot.toml` and `.robot.toml` are merged in this order, and the last one wins;
+    - the entry of the default configuration (`__no_user_config__.toml`) adds a `RobotConfig`, whose fields `add_options` skips, so it changes nothing.
+  - *The `config` commands.* `robotcode config show` and `config info` (`src/robotcode/cli/commands/config.py`) take the classes from the plugin hook `register_tool_config_classes`. Only `robotcode-analyze` registers one. The root package has no entry point, so it can't register a class through the hook.
+  - *Docs.* The JSON schema script (`scripts/create_robot_toml_json_schema.py`) lists `robotcode-analyze` by hand. The configuration reference script (`scripts/create_config_doc.py`) runs `robotcode config info desc`, so it follows `config info`.
+- **The `analyze-config-in-robot` change** (planned, 0 of 11 tasks; re-planned on 2026-12-14) moves the analysis part of `[tool.robotcode-analyze]` to `robotcode-robot`. Its readers pass the base class themselves as `extra_tools`, and it adds the class to the same private function of `config.py` as this change (its D3, D4).
 - **The root package.** `robotcode` depends on `robotcode-core`, `robotcode-plugin` and `robotcode-robot`. It adds its own commands `config` and `profiles` in `src/robotcode/cli/__init__.py`.
 - **click.** The project requires `click>=8.2.0`.
   - `deprecated="<text>"` on a command adds `(DEPRECATED: <text>)` to its help.
@@ -70,24 +70,31 @@ See proposal.md for the problem. Verified facts (2026-12-14):
 
 ## Decisions
 
-### D1: `[tool.robotcode]` is a built-in tool section of `robotcode-robot`
+### D1: `[tool.robotcode]` is read on its own
 
-A new module `packages/robot/src/robotcode/robot/config/robotcode_config.py` holds `RobotCodeConfig(BaseOptions)`, "General RobotCode settings", with `cache_dir: Optional[str]` (alias `cache-dir`). `loader.py` gets:
-- `BUILTIN_TOOL_CONFIG_CLASSES: Dict[str, Type[Any]] = {"robotcode": RobotCodeConfig}`;
-- `get_robotcode_config(robot_config)`, which returns the loaded section or its defaults.
+A new module `packages/robot/src/robotcode/robot/config/robotcode_config.py` holds:
+- `RobotCodeConfig(BaseOptions)`, "General RobotCode settings", with `cache_dir: Optional[str]` (alias `cache-dir`);
+- `load_robotcode_config(*config_files)`, which reads only `[tool.robotcode]` with `load_config_from_path` (Context, "One section alone").
 
-`config show` and `config info` merge the dictionary with the classes registered by plugins, so the section is printed, listed and described. The JSON schema and configuration reference scripts get the section next to `robotcode-analyze`.
+Every reader of the setting calls `load_robotcode_config` with the configuration files it already has. These are the analysis (D2), the REPL (D5) and `robotcode cache` (D7). Nothing else of the loader changes, and the readers keep their `extra_tools` as they are.
+
+`config show` needs the class in its `extra_tools`, or it drops the section, and `config info` needs it to list and describe the keys. `config.py` is in the root package, which depends on `robotcode-robot`. So a private function there returns `{"robotcode": RobotCodeConfig, **<the registered classes>}`. `config show` passes it in both of its loader calls, and `get_config_fields()` iterates over it. The JSON schema script gets the section next to `robotcode-analyze`. The configuration reference follows `config info` by itself.
+
+Alternatives considered:
+- A dictionary of the built-in sections in `loader.py` (maintainer decision against it, 2026-12-14). It would have two users, `config.py` and the readers. The readers need only their own section, and `config.py` can name the class itself.
+- Adding `"robotcode": RobotCodeConfig` to the `extra_tools` of the four readers of the analysis. It saves reading the files a second time, but each reader then needs its own lookup with a fallback in `robot_config.tool`, and the REPL and `robotcode cache` would load a whole `RobotConfig` only for one key.
+- Registering the class through the plugin hook. The root package has no entry point, and `config` should know the section in every installation.
 
 Alternatives considered (maintainer decision):
 - A key at the top level of `robot.toml`, next to `default-profiles`. Rejected for a section of RobotCode's own, apart from Robot Framework's options.
 - A profile option. Rejected: every reader would have to select and evaluate profiles before it knows the folder.
 - `[tool.robotcode.cache] dir` and `[tool.robotcode-cache] dir`. Rejected for the shorter `[tool.robotcode] cache-dir`, which keeps the old key's name and leaves room for other general settings.
 
-Coordination with `analyze-config-in-robot`: this change introduces `BUILTIN_TOOL_CONFIG_CLASSES` and its merging in `config show`/`info`. `analyze-config-in-robot` then only adds its `"robotcode-analyze"` entry, and its plan is updated before it is applied. If it is implemented first instead, this change adds `"robotcode"` to its dictionary.
+Coordination with `analyze-config-in-robot`: both changes edit the private function in `config.py`. Whichever comes second adds its class there.
 
 ### D2: The analysis takes the new setting first
 
-The four loading places pass `{**BUILTIN_TOOL_CONFIG_CLASSES, "robotcode-analyze": AnalyzeConfig}` as `extra_tools`. A function `cache_dir_setting(robot_config, deprecated)` in `robotcode.robot.config.utils` returns `[tool.robotcode] cache-dir` when it is set, else the deprecated value from `[tool.robotcode-analyze.cache]`.
+The four loading places call `load_robotcode_config(*config_files)` next to their loading of `[tool.robotcode-analyze]`. A function `cache_dir_setting(robotcode_config, deprecated)` in `robotcode.robot.config.utils` returns `[tool.robotcode] cache-dir` when it is set, else the deprecated value from `[tool.robotcode-analyze.cache]`.
 - The language server, `analyze code` and `dump-model` set `WorkspaceAnalysisConfig.cache_dir` from it.
 - `analyze cache` joins it to the root.
 
@@ -120,7 +127,7 @@ Alternatives considered:
 
 `history_path()` takes the application and calls `get_config_files(None, app.config.config_files, root_folder=app.config.root, no_vcs=app.config.no_vcs)`.
 - When no project root is found (`DiscoverdBy.NOT_FOUND`) and `ROBOTCODE_CACHE_DIR` is not set, the history stays in `platformdirs.user_cache_dir("robotcode")`, as today, without a `.gitignore`.
-- Otherwise it loads the files with `load_robot_config_from_path(*config_files, extra_tools=BUILTIN_TOOL_CONFIG_CLASSES)` and reads `cache-dir` with `get_robotcode_config()`. It joins that to the root and returns `create_cache_folder(cache_folder(base)) / "repl_history"`.
+- Otherwise it reads `cache-dir` with `load_robotcode_config(*config_files)`, joins it to the root and returns `create_cache_folder(cache_folder(base)) / "repl_history"`.
 
 `PromptToolkitConsoleInterpreter` already has the application, so only the call changes. An invalid value in `[tool.robotcode]` stops the REPL with the loader's message, as it stops `analyze`; the REPL adds no handling of its own.
 
@@ -132,7 +139,7 @@ The REPL follows the meaning that `analyze` and the language server have had sin
 
 `src/robotcode/cli/commands/cache.py` holds the group `cache` with `path` and `prune`. `src/robotcode/cli/__init__.py` adds it next to `config` and `profiles`.
 - Both commands take optional `PATHS` like `analyze cache` and find the root with `get_config_files`; without a project, the current folder is the root, as for the analysis.
-- They read only `[tool.robotcode] cache-dir` (through `BUILTIN_TOOL_CONFIG_CLASSES`).
+- They read only `[tool.robotcode] cache-dir` (with `load_robotcode_config`).
 - `path` prints `cache_folder(base)`, without creating it.
 - `prune` is today's `cache_prune`, moved:
   - it checks every `cache.lock` below the folder with `exclusive_cache_lock` and refuses while one is held, unless `--force` is given;
@@ -155,7 +162,8 @@ Alternatives considered (maintainer decision):
 - [`analyze cache path` and `robotcode cache path` print different folders] → The deprecation text names the new command; the guide says what each prints.
 - [`prune` deletes the history, which is not a cache] → Maintainer decision; the help and the guide say so.
 - [The REPL now loads the configuration files once more at start] → Only with history on; the files are small and read once.
-- [`analyze-config-in-robot` touches the same loading code] → D1 says which change adapts to the other.
+- [The analysis readers read the configuration files twice, once for `[tool.robotcode-analyze]` and once for `[tool.robotcode]`] → The files are small and read once per start (D1, alternatives).
+- [`analyze-config-in-robot` also edits the tool classes of `config.py`] → Whichever change comes second adds its class to the same function (D1).
 
 ## Migration Plan
 

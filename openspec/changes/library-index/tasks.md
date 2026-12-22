@@ -4,11 +4,11 @@
 
 - [ ] 1.1 Confirm that `doc-cli` is implemented: the documentation command, its output modes, the TUI, and resolving targets through an `ImportsManager` built from robot.toml. Confirm that `analyze-config-in-robot` is applied, which doc-cli requires as well:
   - `AnalyzeConfig` and `get_analyze_config` are importable from `robotcode.robot.config.analyze_config` (`packages/robot/src/robotcode/robot/config/analyze_config.py`);
-  - `packages/robot/src/robotcode/robot/config/loader.py` has `BUILTIN_TOOL_CONFIG_CLASSES`, and `get_config_fields()` in `src/robotcode/cli/commands/config.py` iterates over it;
-  - `language_server/cli.py` loads the configuration without `extra_tools` and reads the section with `get_analyze_config`;
+  - `src/robotcode/cli/commands/config.py` has the private function with the tool classes of `robotcode config`, and `get_config_fields()` iterates over it;
+  - `language_server/cli.py` loads the configuration with `extra_tools={"robotcode-analyze": AnalyzeConfig}` and reads the section with `get_analyze_config`;
   - `tests/robotcode/cli/test_config_command.py` exists.
 
-  Note the answer to Q4 of `analyze-config-in-robot`. With (b), the tests of task 4.1 load with `extra_tools=BUILTIN_TOOL_CONFIG_CLASSES`, and task 4.2 reads the section from the configuration that the language server and doc-cli load with that dictionary. Check the interfaces this change takes from doc-cli's design against the implemented command: the `AnalyzeConfig` it reads with `get_analyze_config` (D5), its configuration loading without `extra_tools` (D6), its `--output`, its mode selection and its browser (`repl/_pt/doc_browser.py`, D8), and its test modules `tests/robotcode/repl/test_doc_cli.py` and `test_doc_browser.py` (task 5.2), or their counterparts in the package doc-cli's Q3 chose. Confirm that the maintainer's answers to Q1 to Q5 are recorded in design.md. Rewrite the requirements and tasks marked as conditional where an answer differs from the recommended default. Verify with `hatch run test:test` green on the starting state.
+  Check the interfaces this change takes from doc-cli's design against the implemented command: the `AnalyzeConfig` it reads with `get_analyze_config` (D5), its configuration loading without `extra_tools` (D6), its `--output`, its mode selection and its browser (`repl/_pt/doc_browser.py`, D8), and its test modules `tests/robotcode/repl/test_doc_cli.py` and `test_doc_browser.py` (task 5.2), or their counterparts in the package doc-cli's Q3 chose. Confirm that the maintainer's answers to Q1 to Q5 are recorded in design.md. Rewrite the requirements and tasks marked as conditional where an answer differs from the recommended default. Verify with `hatch run test:test` green on the starting state.
 
 ## 2. Index: standard and declared entries
 
@@ -60,9 +60,9 @@
   - `LibraryIndexConfig(BaseOptions)`: a docstring that describes the section, `libraries: Optional[Dict[str, List[str]]]` and `extend_libraries` (alias `extend-libraries`), each with a description and a TOML example under `[tool.robotcode-doc]`;
   - `get_library_index_config(robot_config: RobotConfig) -> LibraryIndexConfig`, which returns `robot_config.tool["robotcode-doc"]` when that is a `LibraryIndexConfig` and `LibraryIndexConfig()` otherwise.
 
-  Add `"robotcode-doc": LibraryIndexConfig` to `BUILTIN_TOOL_CONFIG_CLASSES` in `packages/robot/src/robotcode/robot/config/loader.py`. No `hooks.py` registers the section. Add `robotcode_doc: Optional[LibraryIndexConfig]` (alias `robotcode-doc`, description `LibraryIndexConfig.__doc__`) to the `ToolConfig` dataclass of `scripts/create_robot_toml_json_schema.py`, next to `robotcode_analyze`. Regenerate the schema and the reference with `hatch run create-json-schema` and `hatch run create-config-docs`, and note the commands in the commit.
+  Add `"robotcode-doc": LibraryIndexConfig` to the private function with the tool classes in `src/robotcode/cli/commands/config.py` (D6). No `hooks.py` registers the section. Add `robotcode_doc: Optional[LibraryIndexConfig]` (alias `robotcode-doc`, description `LibraryIndexConfig.__doc__`) to the `ToolConfig` dataclass of `scripts/create_robot_toml_json_schema.py`, next to `robotcode_analyze`. Regenerate the schema and the reference with `hatch run create-json-schema` and `hatch run create-config-docs`, and note the commands in the commit.
 
-  Verify in a new `tests/robotcode/robot/config/test_library_index_config.py`. Write the configuration files to `tmp_path`, load them with `load_robot_config_from_path(...)` without `extra_tools`, and read the section with `get_library_index_config`:
+  Verify in a new `tests/robotcode/robot/config/test_library_index_config.py`. Write the configuration files to `tmp_path`, load them with `load_robot_config_from_path(..., extra_tools={"robotcode-doc": LibraryIndexConfig})`, and read the section with `get_library_index_config`:
   - `[tool.robotcode-doc.libraries]` in `robot.toml` and `[tool.robotcode-doc.extend-libraries]` in `.robot.toml` combine to all entries;
   - the same section in `pyproject.toml` is read;
   - with a profile `ci` in the same configuration, `combine_profiles("ci").build_command_line()` contains nothing from the section;
@@ -75,10 +75,10 @@
 
   Check that the regenerated schema and `config.md` contain `libraries` and `extend-libraries` of the section.
 - [ ] 4.2 Read the section where the configuration is loaded (D6):
-  - in `packages/language_server/src/robotcode/language_server/cli.py`, read `get_library_index_config(robot_config)` in the `try` block next to `get_analyze_config`. Pass it as `library_index_config` through `run_server`, `RobotLanguageServer` (`robotframework/server.py`) and `RobotLanguageServerProtocol` (`robotframework/protocol.py`), as `analysis_config` is passed. The protocol falls back to `LibraryIndexConfig()` for `None`;
-  - in doc-cli's command, read it with `get_library_index_config(robot_config)` from the configuration it loads (doc-cli's D7).
+  - in `packages/language_server/src/robotcode/language_server/cli.py`, add `"robotcode-doc": LibraryIndexConfig` to the `extra_tools` of its loading, and read `get_library_index_config(robot_config)` in the `try` block next to `get_analyze_config`. Pass it as `library_index_config` through `run_server`, `RobotLanguageServer` (`robotframework/server.py`) and `RobotLanguageServerProtocol` (`robotframework/protocol.py`), as `analysis_config` is passed. The protocol falls back to `LibraryIndexConfig()` for `None`;
+  - in the documentation command, load the configuration with `extra_tools={"robotcode-doc": LibraryIndexConfig}` and read it with `get_library_index_config(robot_config)`.
 
-  Neither adds `extra_tools`. Verify with the CLI tests of 4.3 and 5.2 and the LS protocol test of 6.3. With `analyze-config-in-robot` Q4 (a), `git grep -n "extra_tools" -- packages src` also finds only the loader, `analyze/code/cli.py` and `src/robotcode/cli/commands/config.py`.
+  Verify with the CLI tests of 4.3 and 5.2 and the LS protocol test of 6.3, and that `robotcode robot` with `libraries = ["CustomerLib"]` in `[tool.robotcode-doc]` runs without a configuration error (D6, "Validation").
 - [ ] 4.3 Add `project_libraries(config)`. It returns project library entries with their arguments from `config.libraries`, and opening them uses `get_libdoc_for_library_import(name, args, base_dir=root, variables=…)`.
 
   Verify in `test_library_index.py` and the CLI test module of doc-cli with a `tmp_path` project:

@@ -40,19 +40,18 @@ The REPL also finds the folder by other rules than the analysis:
 ## Impact
 
 - `packages/robot/src/robotcode/robot/config/`:
-  - a new module with the model of `[tool.robotcode]`;
-  - `loader.py`: the built-in tool sections;
+  - a new module with the model of `[tool.robotcode]` and a function that reads only that section;
   - `utils.py`: the name of the folder, finding it and creating it with its `.gitignore`.
 - `packages/robot/src/robotcode/robot/diagnostics/data_cache.py`, `imports_manager.py`, `document_cache_helper.py`: the analysis cache uses the shared functions; `SqliteDataCache` no longer writes a `.gitignore`.
 - The readers of the analysis configuration also read `[tool.robotcode] cache-dir`: `packages/language_server/src/robotcode/language_server/cli.py` and, in `packages/analyze/src/robotcode/analyze/`, `code/cli.py`, `dump_model.py` and `cache/cli.py`. `analyze/config.py` gets the deprecated description; `cache/cli.py` also gets the deprecated `path` and `prune`.
 - `src/robotcode/cli/commands/`: the new `cache` command; `config.py` knows `[tool.robotcode]`.
 - `packages/repl/src/robotcode/repl/_pt/history.py`, `prompt_toolkit_interpreter.py`: the history path from the configuration.
-- `scripts/create_robot_toml_json_schema.py`, `scripts/create_config_doc.py`: the new section.
+- `scripts/create_robot_toml_json_schema.py`: the new section.
 - Docs:
   - in `docs/src/content/docs/guides/`: `cli/repl.md`, `cli/analyzing-code.md`, `robot-toml/settings.md` and `vscode/diagnostics-and-linting.mdx`;
   - regenerated: `reference/cli.md`, `reference/config.md` and `docs/public/schemas/robot.toml.json`.
 - Tests:
   - changed: `tests/robotcode/repl/test_history.py`, `tests/robotcode/robot/diagnostics/test_data_cache.py`, `tests/robotcode/analyze/test_cache_cli.py`;
   - new: tests for the shared functions and for `robotcode cache`.
-- The planned change `analyze-config-in-robot` also plans `BUILTIN_TOOL_CONFIG_CLASSES` and touches the same loading code. Whichever of the two is implemented second adapts to the other (design D2).
+- The planned change `analyze-config-in-robot` also adds a tool class to `config.py`; whichever of the two comes second adds its class to the same function (design D1).
 - Users who ran the REPL with `ROBOTCODE_CACHE_DIR` set, above all in the VS Code terminal, start with an empty history after the update; the old file stays where it was.

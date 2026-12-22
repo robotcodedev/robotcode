@@ -11,13 +11,13 @@
   - it returns the loaded section for a `robot.toml` in `tmp_path` loaded with `load_robot_config_from_path` and `extra_tools={"robotcode-analyze": AnalyzeConfig}`;
   - it returns an instance of a subclass defined in the test when that subclass is passed in `extra_tools`.
 
-## 2. Built-in tool section
+## 2. Loading the base class and `robotcode config`
 
-- [ ] 2.1 In `packages/robot/src/robotcode/robot/config/loader.py`, add `BUILTIN_TOOL_CONFIG_CLASSES: Dict[str, Type[Any]] = {"robotcode-analyze": AnalyzeConfig}` with the base class. Leave `load_robot_config_from_path`, `load_config_from_path` and `load_robot_config_from_robot_toml_str` unchanged (D3). Verify with new tests in `tests/robotcode/robot/config/test_loader.py`, with configuration files in `tmp_path` loaded with `extra_tools=BUILTIN_TOOL_CONFIG_CLASSES`:
+- [ ] 2.1 Leave `packages/robot/src/robotcode/robot/config/loader.py` unchanged (D3). Add new tests to `tests/robotcode/robot/config/test_analyze_config.py`, with configuration files in `tmp_path` loaded with the base class as `extra_tools={"robotcode-analyze": AnalyzeConfig}`:
   - `tool["robotcode-analyze"]` is an `AnalyzeConfig` with the values of `[tool.robotcode-analyze]` and `[tool.robotcode-analyze.modifiers]`;
   - a section that also has a `[tool.robotcode-analyze.code]` table loads without an error, and the result has no `code` attribute;
   - `ignore = "VariableNotFound"` raises `ConfigTypeError` with `[tool.robotcode-analyze]` in its message.
-- [ ] 2.2 In `src/robotcode/cli/commands/config.py`, add a private function that returns `BUILTIN_TOOL_CONFIG_CLASSES` merged with the registered classes, with the registered class winning for the same name. Pass it as `extra_tools` in both loader calls of `config show`, and let `get_config_fields()` iterate over it (D4). Verify with a new `tests/robotcode/cli/test_config_command.py`, cross-platform with `tmp_path`:
+- [ ] 2.2 In `src/robotcode/cli/commands/config.py`, add the base class to the private function with the tool classes of `robotcode config` (D4). If `project-cache-folder` is not implemented yet, create the function here: it returns this change's class merged with the registered classes, a registered class winning for the same name, `config show` passes it as `extra_tools` in both loader calls, and `get_config_fields()` iterates over it. Verify with `tests/robotcode/cli/test_config_command.py` (new, or extended if `project-cache-folder` created it), cross-platform with `tmp_path`:
   - invoke the `robotcode` group in-process with `CliRunner` and `--root <tmp_path> --format json`;
   - patch `robotcode.cli.commands.config.PluginManager` so that `instance().tool_config_classes` is either empty or `[ToolConfig("robotcode-analyze", AnalyzeConfig)]` with the class from `robotcode.analyze.config`;
   - patch `robotcode.robot.config.utils.get_user_config_file` to return `None`;
@@ -27,14 +27,14 @@
 
 ## 3. Readers of the section
 
-- [ ] 3.1 Load the configuration with `extra_tools=BUILTIN_TOOL_CONFIG_CLASSES` and read the section with `get_analyze_config` in:
+- [ ] 3.1 Load the configuration with the base class as `extra_tools={"robotcode-analyze": AnalyzeConfig}` and read the section with `get_analyze_config` in:
   - `packages/language_server/src/robotcode/language_server/cli.py` (D8);
   - both helpers in `packages/analyze/src/robotcode/analyze/cache/cli.py`, which drop their `isinstance` check;
   - `packages/analyze/src/robotcode/analyze/dump_model.py`.
 
-  Remove the imports of `AnalyzeConfig` that are no longer used. Leave the loading block of `analyze/code/cli.py` (lines 507-513) as it is (D5). Verify:
-  - `git grep -n -F '"robotcode-analyze": AnalyzeConfig' -- packages src` finds only `loader.py` and `analyze/code/cli.py`;
-  - `git grep -n -F "extra_tools=BUILTIN_TOOL_CONFIG_CLASSES" -- packages` finds `language_server/cli.py`, `analyze/cache/cli.py` twice and `analyze/dump_model.py`;
+  Import the base class from `robotcode.robot.config.analyze_config` there. Leave the loading block of `analyze/code/cli.py` (lines 507-513) as it is (D5). Verify:
+  - `git grep -n -F '"robotcode-analyze": AnalyzeConfig' -- packages src` finds `src/robotcode/cli/commands/config.py`, `language_server/cli.py`, `analyze/cache/cli.py` twice, `analyze/dump_model.py` and `analyze/code/cli.py`;
+  - `git grep -n -E "from (robotcode\.analyze\.|\.+)config import .*AnalyzeConfig" -- packages src` finds only `analyze/code/cli.py` and `analyze/hooks.py`;
   - `git grep -n -F "robotcode.analyze" -- packages/language_server/src` finds nothing;
   - `hatch run test:test -- tests/robotcode/analyze tests/robotcode/language_server` passes.
 - [ ] 3.2 Add `merge_variable_and_path_options(profile, *, variable=(), variablefile=(), pythonpath=())` to `packages/robot/src/robotcode/robot/config/utils.py` (D6). Replace the duplicated code in `code()` of `analyze/code/cli.py` and in `dump_model()` of `analyze/dump_model.py` with a call to it. Verify with a new `tests/robotcode/robot/config/test_utils.py` on a `RobotBaseProfile()`:

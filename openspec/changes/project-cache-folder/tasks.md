@@ -3,12 +3,12 @@
 ## 1. The setting `[tool.robotcode] cache-dir`
 
 - [ ] 1.1 Add tests for the requirement "The cache setting for all of RobotCode":
-  - `RobotCodeConfig` reads `cache-dir` from `[tool.robotcode]` of a `robot.toml` and of a `pyproject.toml` through `load_robot_config_from_path(..., extra_tools=BUILTIN_TOOL_CONFIG_CLASSES)` and `get_robotcode_config`, and a later file wins;
+  - `RobotCodeConfig` reads `cache-dir` from `[tool.robotcode]` of a `robot.toml` and of a `pyproject.toml` through `load_robotcode_config`, a later file wins, and the entry of the default configuration changes nothing;
   - `robotcode config info list "tool.*"` lists `tool.robotcode.cache-dir`;
   - `robotcode config show` prints the section.
 
-  Put the loader tests in `tests/robotcode/robot/config/test_loader.py` and the command tests in a new `tests/robotcode/cli/test_config_tool_sections.py`; the `config` command has no tests yet. Patch `PluginManager` and `get_user_config_file` where they are used. Run them with `hatch run test.rf75:test` and verify that they fail.
-- [ ] 1.2 Implement design D1: `packages/robot/src/robotcode/robot/config/robotcode_config.py`, `BUILTIN_TOOL_CONFIG_CLASSES` and `get_robotcode_config` in `loader.py`, and the merging in `src/robotcode/cli/commands/config.py`. Add the section to `scripts/create_robot_toml_json_schema.py` and `scripts/create_config_doc.py`. Verify that the tests from 1.1 pass.
+  Put the loading tests in a new `tests/robotcode/robot/config/test_robotcode_config.py` and the command tests in `tests/robotcode/cli/test_config_command.py`. Create that file, or extend it if `analyze-config-in-robot` created it. Patch `PluginManager` and `get_user_config_file` where they are used. Run them with `hatch run test.rf75:test` and verify that they fail.
+- [ ] 1.2 Implement design D1: `packages/robot/src/robotcode/robot/config/robotcode_config.py` with `RobotCodeConfig` and `load_robotcode_config`, and the private function with the tool classes in `src/robotcode/cli/commands/config.py`. Add the section to `scripts/create_robot_toml_json_schema.py`. Verify that the tests from 1.1 pass.
 
 ## 2. The folder and its `.gitignore`
 
@@ -103,7 +103,3 @@
   - with `ROBOTCODE_CACHE_DIR` set: the history is in `$ROBOTCODE_CACHE_DIR/.robotcode_cache/repl_history`.
 
   Finally, `robotcode cache prune` removes the folder.
-
-## Workflow follow-up
-
-- Before `analyze-config-in-robot` is applied, update its plan with `openspec-update-change`: `BUILTIN_TOOL_CONFIG_CLASSES` and its merging in `config show`/`info` exist after this change, so it only adds its `"robotcode-analyze"` entry (design D1).
