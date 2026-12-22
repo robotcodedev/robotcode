@@ -397,9 +397,7 @@ export class DebugManager {
     public readonly languageClientsManager: LanguageClientsManager,
     public readonly outputChannel: vscode.OutputChannel,
   ) {
-    this._runTerminals = new RunTerminals(
-      extensionContext.asAbsolutePath(path.join("bundled", "tool", "utils", "run_terminal.py")),
-    );
+    this._runTerminals = new RunTerminals(pythonManager.runTerminalScript);
 
     this._disposables = vscode.Disposable.from(
       this._runTerminals,

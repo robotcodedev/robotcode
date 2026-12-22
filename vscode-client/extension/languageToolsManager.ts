@@ -15,6 +15,7 @@ import {
   CONFIG_SECTION,
 } from "./config";
 import { PythonManager } from "./pythonmanger";
+import { createRobotCodeTerminal } from "./runTerminals";
 import { LanguageStatusSeverity } from "vscode";
 import { TestControllerManager } from "./testcontrollermanager";
 import { NOT_INSTALLED, environmentInfoText, robotFrameworkVersionText } from "./environmentInfo";
@@ -597,8 +598,7 @@ export class LanguageToolsManager {
   }
 
   // Starts the REPL as the terminal's own process, with the interpreter RobotCode uses for the folder and the settings
-  // runs get. The terminal is created hidden and shown at once: the Python extensions activate every visible terminal
-  // that opens by typing a command into it, which would end up as input of the REPL.
+  // runs get.
   private async startTerminalRepl(folder: vscode.WorkspaceFolder): Promise<void> {
     const config = vscode.workspace.getConfiguration(CONFIG_SECTION, folder);
     if (this.languageClientsManager.isDisabledForFolder(folder)) {
@@ -625,9 +625,7 @@ export class LanguageToolsManager {
 
     // RobotCode's terminal script runs the REPL, so that an error that ends it, such as a selected profile that does
     // not exist, stays in the terminal until a key instead of closing it with VS Code's message about the exit code
-    const shellArgs = [
-      "-I",
-      this.extensionContext.asAbsolutePath(path.join("bundled", "tool", "utils", "run_terminal.py")),
+    const args = [
       "--wait-on-error",
       state.executable,
       "-u",
@@ -651,17 +649,15 @@ export class LanguageToolsManager {
       ]),
     );
 
-    const terminal = vscode.window.createTerminal({
+    createRobotCodeTerminal({
       name: `Robot REPL${vscode.workspace.workspaceFolders?.length === 1 ? "" : ` (${folder.name})`}`,
-      shellPath: state.executable,
-      shellArgs,
-      cwd: folder.uri,
+      folder,
+      python: state.executable,
+      script: this.pythonManager.runTerminalScript,
+      args,
       env,
-      iconPath: new vscode.ThemeIcon("robotcode-robot"),
-      hideFromUser: true,
-      isTransient: true,
+      preserveFocus: false,
     });
-    terminal.show();
   }
 
   async updateItems(editor?: vscode.TextEditor): Promise<void> {

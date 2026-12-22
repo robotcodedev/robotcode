@@ -12,7 +12,7 @@ import { DocumentationViewerManager } from "./documentationViewer";
 import { DocumentationBookmarks } from "./documentationViewerBookmarks";
 import { DocumentationBookmarksView } from "./documentationBookmarksView";
 import { createExtendMarkdownIt } from "./markdownHighlighting";
-import { TerminalPythonManager } from "./terminalPython";
+import { TerminalEnvironment } from "./terminalEnvironment";
 import path from "path";
 
 class TerminalLink extends vscode.TerminalLink {
@@ -242,26 +242,7 @@ export async function activateAsync(context: vscode.ExtensionContext): Promise<R
     }),
   );
 
-  const collection = context.environmentVariableCollection;
-  collection.description = new vscode.MarkdownString("RobotCode specific variables.");
-
-  collection.clear();
-
-  const pathSeparator = process.platform === "win32" ? ";" : ":";
-  const scriptsDir = context.asAbsolutePath(path.join("bundled", "scripts"));
-
-  collection.append("PATH", `${pathSeparator}${scriptsDir}`, {
-    applyAtShellIntegration: true,
-  });
-
-  collection.replace("ROBOTCODE_DISABLE_ANSI_LINKS", "1");
-  collection.replace("ROBOTCODE_BUNDLED_ROBOTCODE_MAIN", pythonManager.robotCodeMain);
-
-  if (context.storageUri) {
-    collection.replace("ROBOTCODE_CACHE_DIR", context.storageUri.fsPath);
-  }
-
-  context.subscriptions.push(new TerminalPythonManager(collection, pythonManager, outputChannel));
+  context.subscriptions.push(new TerminalEnvironment(context, pythonManager, outputChannel));
 
   languageClientManger.refresh();
 

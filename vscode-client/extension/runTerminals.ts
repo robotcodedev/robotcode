@@ -53,6 +53,39 @@ export function chooseRunTerminal<T extends RunTerminalState>(
   return terminals.find((t) => !t.busy && t.name === name && t.folder === folder);
 }
 
+/** A terminal of RobotCode whose process is `script`, the run terminal script, run with `args` by `python`. */
+export interface RobotCodeTerminalOptions {
+  name: string;
+  folder: vscode.WorkspaceFolder | undefined;
+  python: string;
+  script: string;
+  args: readonly string[];
+  env: { [key: string]: string | null | undefined };
+  /** Whether the focus stays where it is when the terminal is shown. */
+  preserveFocus: boolean;
+}
+
+/**
+ * Creates RobotCode's terminal for runs or the REPL and shows it. It is created hidden and shown at once: the Python
+ * extensions activate every visible terminal that opens by typing a command into it, which would reach the script.
+ */
+export function createRobotCodeTerminal(options: RobotCodeTerminalOptions): vscode.Terminal {
+  const terminal = vscode.window.createTerminal({
+    name: options.name,
+    // isolated, so that neither PYTHONPATH nor the user's site packages nor the working directory reach the script;
+    // what it starts gets the whole environment
+    shellPath: options.python,
+    shellArgs: ["-I", options.script, ...options.args],
+    cwd: options.folder?.uri,
+    env: options.env,
+    iconPath: new vscode.ThemeIcon("robotcode-robot"),
+    hideFromUser: true,
+    isTransient: true,
+  });
+  terminal.show(options.preserveFocus);
+  return terminal;
+}
+
 // a message of a run terminal's script, one JSON object per line
 interface ScriptMessage {
   type?: string;
@@ -159,20 +192,15 @@ export class RunTerminals implements vscode.Disposable {
     });
     this._pending.set(key, pending);
 
-    // Created hidden and shown at once, as the REPL's terminal: the Python extensions type no activation into it.
-    const terminal = (pending.terminal = vscode.window.createTerminal({
+    const terminal = (pending.terminal = createRobotCodeTerminal({
       name,
-      // isolated, so that neither PYTHONPATH nor the user's site packages nor the working directory reach the script;
-      // the runs get the whole environment
-      shellPath: python,
-      shellArgs: ["-I", this.scriptPath],
-      cwd: folder?.uri,
+      folder,
+      python,
+      script: this.scriptPath,
+      args: [],
       env: { ROBOTCODE_RUN_TERMINAL_ADDRESS: address, ROBOTCODE_RUN_TERMINAL_KEY: key },
-      iconPath: new vscode.ThemeIcon("robotcode-robot"),
-      hideFromUser: true,
-      isTransient: true,
+      preserveFocus: true,
     }));
-    terminal.show(true);
 
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<never>((_, reject) => {

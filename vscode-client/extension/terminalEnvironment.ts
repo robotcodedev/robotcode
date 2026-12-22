@@ -1,23 +1,40 @@
 import * as vscode from "vscode";
+import path from "path";
 import { CONFIG_SECTION } from "./config";
 import { PythonManager } from "./pythonmanger";
 
 const PYTHON_VARIABLE = "ROBOTCODE_PYTHON";
 
 /**
- * Keeps `ROBOTCODE_PYTHON` in the terminals at the interpreter that RobotCode uses for their workspace folder, which the
- * scripts in `bundled/scripts` start; terminals outside every folder get the interpreter without a folder.
+ * The environment that RobotCode gives VS Code's terminals, so that the scripts in `bundled/scripts` run the bundled
+ * `robotcode` there: the scripts on the `PATH`, and `ROBOTCODE_PYTHON` kept at the interpreter that RobotCode uses for
+ * the terminal's workspace folder; terminals outside every folder get the interpreter without a folder.
  */
-export class TerminalPythonManager implements vscode.Disposable {
+export class TerminalEnvironment implements vscode.Disposable {
   private readonly _disposables: vscode.Disposable[];
+  private readonly collection: vscode.GlobalEnvironmentVariableCollection;
   // one update after the other, so that a slower, older answer never overwrites a newer one
   private _updates: Promise<void> = Promise.resolve();
 
   constructor(
-    private readonly collection: vscode.GlobalEnvironmentVariableCollection,
+    context: vscode.ExtensionContext,
     private readonly pythonManager: PythonManager,
     private readonly outputChannel: vscode.OutputChannel,
   ) {
+    const collection = (this.collection = context.environmentVariableCollection);
+    collection.description = new vscode.MarkdownString("RobotCode specific variables.");
+    collection.clear();
+
+    const pathSeparator = process.platform === "win32" ? ";" : ":";
+    collection.append("PATH", `${pathSeparator}${context.asAbsolutePath(path.join("bundled", "scripts"))}`, {
+      applyAtShellIntegration: true,
+    });
+    collection.replace("ROBOTCODE_DISABLE_ANSI_LINKS", "1");
+    collection.replace("ROBOTCODE_BUNDLED_ROBOTCODE_MAIN", pythonManager.robotCodeMain);
+    if (context.storageUri) {
+      collection.replace("ROBOTCODE_CACHE_DIR", context.storageUri.fsPath);
+    }
+
     this._disposables = [
       pythonManager.onDidChangeEnvironment((event) => {
         if (event.reason !== "packages") this.update(event.folder === undefined ? undefined : [event.folder]);
@@ -38,7 +55,7 @@ export class TerminalPythonManager implements vscode.Disposable {
     vscode.Disposable.from(...this._disposables).dispose();
   }
 
-  /** Updates the given folders, or every folder and the terminals without a folder. */
+  /** Updates `ROBOTCODE_PYTHON` for the given folders, or for every folder and the terminals without a folder. */
   private update(folders?: readonly vscode.WorkspaceFolder[]): void {
     const scopes = folders ?? [undefined, ...(vscode.workspace.workspaceFolders ?? [])];
     this._updates = this._updates.then(async () => {

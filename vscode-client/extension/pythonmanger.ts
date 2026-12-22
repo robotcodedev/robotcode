@@ -180,6 +180,11 @@ export class PythonManager {
     return this._checkRobotVersionMain;
   }
 
+  /** The script that runs in RobotCode's own terminals, for runs and the REPL. */
+  public get runTerminalScript(): string {
+    return this._runTerminalScript;
+  }
+
   private readonly _onDidChangeEnvironmentEmitter = new vscode.EventEmitter<PythonEnvironmentChangedEvent>();
   /** The environment events of the Python extension's API and of the Python Environments API, merged. */
   public get onDidChangeEnvironment(): vscode.Event<PythonEnvironmentChangedEvent> {
@@ -189,6 +194,7 @@ export class PythonManager {
   _pythonLanguageServerMain: string;
   _checkRobotVersionMain: string;
   _robotCodeMain: string;
+  _runTerminalScript: string;
 
   private _pythonExtension: Promise<PythonExtension | undefined> | undefined;
   private _pythonEnvironmentsApi: Promise<PythonEnvironmentApi | undefined> | undefined;
@@ -211,6 +217,10 @@ export class PythonManager {
     );
 
     this._robotCodeMain = this.extensionContext.asAbsolutePath(path.join("bundled", "tool", "robotcode"));
+
+    this._runTerminalScript = this.extensionContext.asAbsolutePath(
+      path.join("bundled", "tool", "utils", "run_terminal.py"),
+    );
   }
 
   dispose(): void {
