@@ -13,7 +13,7 @@ Even when the guess finds a Python, it is the one active in the terminal, not th
 ## What Changes
 
 - The extension sets the variable `ROBOTCODE_PYTHON` in its terminals to the interpreter that RobotCode uses for the terminal's workspace folder: the setting `robotcode.python`, or what the Python Environments extension or the Python extension reports, as for the language server, discovery and runs.
-- Each workspace folder gets its own value. Terminals outside every workspace folder get the interpreter that the Python side reports without a folder.
+- Each workspace folder gets its own value. A terminal that starts outside every workspace folder gets the value of the folder that VS Code assigns it, the last active one, as it does for every extension's folder variables. Only in a window without a folder do terminals get the interpreter that the Python side reports without a folder.
 - When the interpreter of a folder changes, new terminals get the new value. Open terminals keep theirs until they are restarted; VS Code marks them.
 - The four scripts (`robotcode`, `robotcode.fish`, `robotcode.bat`, `robotcode.ps1`) start `$ROBOTCODE_PYTHON` and no longer check the operating system or guess a name. When the variable is missing, they say that RobotCode has no Python environment for the terminal, and they end with an error.
 - The AI agents guide says that the bundled `robotcode` runs with the interpreter selected for the workspace folder, instead of the terminal's active one.

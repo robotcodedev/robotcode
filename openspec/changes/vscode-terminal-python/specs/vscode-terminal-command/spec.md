@@ -41,12 +41,17 @@ A `robotcode` that is installed in the terminal's active environment SHALL keep 
 
 ### Requirement: Each workspace folder has its own interpreter
 
-In a workspace with several folders, the terminals of each folder SHALL get that folder's interpreter. A terminal outside every workspace folder, also in a window without a folder, SHALL get the interpreter that the Python side reports without a folder.
+In a workspace with several folders, the terminals of each folder SHALL get that folder's interpreter. A terminal that starts outside every workspace folder SHALL get the interpreter of the folder that VS Code assigns it: the only folder, otherwise the folder of the last active editor, otherwise the first folder. In a window without a folder, terminals SHALL get the interpreter that the Python side reports without a folder.
 
 #### Scenario: Two folders with different environments
 
 - **WHEN** folder `a` uses `a/.venv` and folder `b` uses `b/.venv`, and the user opens a terminal in each
 - **THEN** `robotcode` runs with `a/.venv` in the terminal of `a` and with `b/.venv` in the terminal of `b`
+
+#### Scenario: Terminal outside every folder
+
+- **WHEN** folder `a` uses `a/.venv` and folder `b` uses `b/.venv`, the user last edited a file of `b`, and opens a terminal that starts outside both folders
+- **THEN** `robotcode` runs with `b/.venv`
 
 #### Scenario: Terminal without a folder
 

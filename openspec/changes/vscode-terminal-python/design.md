@@ -13,6 +13,7 @@ See proposal.md for why.
 - **The folder's interpreter.** `PythonManager.resolveEnvironment(folder)` gives a folder's interpreter: `robotcode.python`, otherwise the Python Environments extension, otherwise the Python extension. It starts no Python: `completeEnvironment` only checks that the file exists and adds what an earlier query cached. So it can be asked for every workspace folder, also one that RobotCode hasn't taken up, without breaking the rule that only Robot Framework projects get anything that runs Python (#676).
 - **Change events.** `PythonManager.onDidChangeEnvironment` fires with a folder, or without one for all folders, when the Python side's selection or environments change.
 - **Scoped collections.** `GlobalEnvironmentVariableCollection.getScoped({ workspaceFolder })` gives a collection for the terminals of one folder. VS Code applies it after the global collection, so its value wins there. Collections are persistent by default, so terminals restored after a reload get the last values at once.
+- **Which folder a terminal belongs to.** VS Code decides it when the terminal starts, from its start directory (`getWorkspaceForTerminal` in `terminalEnvironment.ts`). A start directory outside every folder gets the last active folder (`getLastActiveWorkspaceRoot`): the only folder, otherwise the folder of the last active editor, otherwise the first folder. So in a window with folders, every terminal gets some folder's collection. The extension isn't asked and can't change it.
 
 ## Goals / Non-Goals
 
@@ -34,7 +35,7 @@ See proposal.md for why.
 | Script | Command |
 |---|---|
 | `robotcode` | `exec "$ROBOTCODE_PYTHON" "$ROBOTCODE_BUNDLED_ROBOTCODE_MAIN" "$@"` |
-| `robotcode.fish` | `$ROBOTCODE_PYTHON $ROBOTCODE_BUNDLED_ROBOTCODE_MAIN $argv` (fish doesn't split variables) |
+| `robotcode.fish` | `command $ROBOTCODE_PYTHON $ROBOTCODE_BUNDLED_ROBOTCODE_MAIN $argv` (fish doesn't split variables) |
 | `robotcode.bat` | `"%ROBOTCODE_PYTHON%" "%ROBOTCODE_BUNDLED_ROBOTCODE_MAIN%" %*` |
 | `robotcode.ps1` | `& $env:ROBOTCODE_PYTHON $env:ROBOTCODE_BUNDLED_ROBOTCODE_MAIN $args` |
 
@@ -45,9 +46,14 @@ Alternatives:
 ### D2: One value per workspace folder, the folderless one in the global collection
 
 - **Per folder:** each workspace folder's scoped collection gets the folder's interpreter.
-- **Global:** the global collection gets the interpreter that `resolveEnvironment(undefined)` gives. It applies to terminals outside every folder and in a window without a folder.
+- **Global:** the global collection gets the interpreter that `resolveEnvironment(undefined)` gives. Alone, it applies only in a window without a folder.
+- **Outside every folder:** a terminal that starts outside every folder gets the value of the folder that VS Code assigns it, the last active one (maintainer decision). It belongs to no project, so no interpreter is the right one there. The folder the user works in is the closest choice. The Python Environments extension sets its terminal variables per folder through `getScoped` too (those of the `.env` file and the shell startup activation), so such a terminal gets theirs from the same folder. Seen in the harness: a terminal outside both folders and one in a folder removed from the workspace got the first folder's value.
 
-Alternative: only a global value with the first folder's interpreter. Rejected: it is wrong for every other folder of a multi-root workspace.
+Alternatives:
+- Only a global value with the first folder's interpreter. Rejected: it is wrong for every other folder of a multi-root workspace.
+- A check in the scripts: the folder's collection also passes the folder's path, and the script uses `ROBOTCODE_PYTHON` only when the current directory lies in that folder. Rejected:
+  - It counts the directory at the call, not where the terminal started. After `cd` out of folder `a`, `robotcode` would fail. After `cd` into folder `b`, it would fail as well, although `b` has an interpreter.
+  - It needs path comparisons in four shells, with symlinks, case-insensitive paths on Windows and both separators, which is error-prone in `.bat` and Windows PowerShell 5.1.
 
 ### D3: Set only an interpreter that exists
 
