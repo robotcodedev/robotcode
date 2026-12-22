@@ -16,7 +16,7 @@ The plugin tells the agent how to use `robotcode`, but it doesn't contain it. `r
 
 The VS Code extension brings the RobotCode plugin for GitHub Copilot Chat. It is on by default, and you install nothing. Copilot Chat loads the plugin's skill when a request reads as Robot Framework work; see [When the agent loads the skill](/guides/ai-agents/how-the-skill-works/#when-the-agent-loads-the-skill).
 
-You don't install `robotcode` here either. The extension brings its own copy, with every command, and adds it to the `PATH` of the integrated terminal, where Copilot Chat's agent runs its commands. That copy runs with the terminal's active Python interpreter, so Robot Framework and your project's libraries must be installed there.
+You don't install `robotcode` here either. The extension brings its own copy, with every command, and adds it to the `PATH` of the integrated terminal, where Copilot Chat's agent runs its commands. That copy runs with the Python environment selected for the workspace folder, the same one the editor uses, so Robot Framework and your project's libraries must be installed there.
 
 The setting `robotcode.ai.enableChatPlugins` turns the plugin on and off:
 

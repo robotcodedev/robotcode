@@ -12,6 +12,7 @@ import { DocumentationViewerManager } from "./documentationViewer";
 import { DocumentationBookmarks } from "./documentationViewerBookmarks";
 import { DocumentationBookmarksView } from "./documentationBookmarksView";
 import { createExtendMarkdownIt } from "./markdownHighlighting";
+import { TerminalPythonManager } from "./terminalPython";
 import path from "path";
 
 class TerminalLink extends vscode.TerminalLink {
@@ -259,6 +260,8 @@ export async function activateAsync(context: vscode.ExtensionContext): Promise<R
   if (context.storageUri) {
     collection.replace("ROBOTCODE_CACHE_DIR", context.storageUri.fsPath);
   }
+
+  context.subscriptions.push(new TerminalPythonManager(collection, pythonManager, outputChannel));
 
   languageClientManger.refresh();
 

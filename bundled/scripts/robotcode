@@ -1,2 +1,6 @@
 #!/usr/bin/env sh
-exec python3 "$ROBOTCODE_BUNDLED_ROBOTCODE_MAIN" "$@"
+if [ -z "$ROBOTCODE_PYTHON" ]; then
+    echo "RobotCode has no Python environment for this terminal. Select a Python environment for the workspace folder in VS Code and open a new terminal." >&2
+    exit 1
+fi
+exec "$ROBOTCODE_PYTHON" "$ROBOTCODE_BUNDLED_ROBOTCODE_MAIN" "$@"
