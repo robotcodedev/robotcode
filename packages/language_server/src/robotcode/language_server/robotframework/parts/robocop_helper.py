@@ -16,6 +16,13 @@ if TYPE_CHECKING:
 
 if TYPE_CHECKING:
     from robocop.config.manager import ConfigManager
+    from robocop.config.schema import Config
+
+
+def robocop_path_excluded(config: "Config", path: Path) -> bool:
+    """Honor forced exclusions for the single source requested by the IDE."""
+    # Older versions have a CLI flag but no force_exclude option on the config.
+    return bool(getattr(config, "force_exclude", False) and config.file_filters.path_excluded(path))
 
 
 class RobocopConfigError(Exception):
