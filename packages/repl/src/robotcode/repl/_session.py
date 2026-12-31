@@ -32,7 +32,8 @@ import warnings
 from collections import deque
 from dataclasses import dataclass
 from enum import Enum, auto, unique
-from multiprocessing.connection import Client, Connection, Listener
+from multiprocessing import AuthenticationError
+from multiprocessing.connection import Client, Connection, Listener, deliver_challenge, answer_challenge
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Callable, Deque, Dict, Iterator, List, Optional, Tuple, Type, TypeVar, Union
@@ -652,7 +653,7 @@ class SessionServer:
         key = os.urandom(32)
         address = _address(session_id)
         try:
-            self._listener = Listener(address, family=_FAMILY, backlog=_BACKLOG, authkey=key)
+            self._listener = Listener(address, family=_FAMILY, backlog=_BACKLOG)
         except OSError as e:
             raise SessionError(f"Can't open the channel of the session at {address}: {e.strerror or e}.") from e
         now = time.time()
@@ -808,22 +809,25 @@ class SessionServer:
     # --- the requests, each on a thread of its own ---------------------------
 
     def _accept(self) -> None:
+        authkey = bytes.fromhex(self._entry.key)
         while not self._closed:
             try:
                 connection = self._listener.accept()
             except Exception:
-                # A client without the key, or the channel has closed at the end.
+                # some problem during accept
                 time.sleep(0.01)
                 continue
-            threading.Thread(target=self._serve, args=(connection,), daemon=True).start()
+            threading.Thread(target=self._serve, args=(connection, authkey), daemon=True).start()
 
-    def _serve(self, connection: Connection) -> None:
+    def _serve(self, connection: Connection, authkey: bytes) -> None:
         with self._condition:
             self._serving += 1
         try:
             with connection:
+                deliver_challenge(connection, authkey)
+                answer_challenge(connection, authkey)
                 connection.send(self._answer(connection, connection.recv()))
-        except (EOFError, OSError):
+        except (AuthenticationError, EOFError, OSError):
             # The client has gone.
             pass
         finally:
